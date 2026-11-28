@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 
-const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api';
+const API = 'https://subzero-production-e39e3fe3.up.railway.app/api';
 
 export default function App() {
   const [subs, setSubs] = useState([]);
