@@ -2,33 +2,56 @@ import { useState, useEffect } from 'react';
 
 const API = 'https://subzero-production-e39e3fe3.up.railway.app/api';
 
+function calculateNextPayment(startDate, frequency) {
+  const date = new Date(startDate);
+  if (frequency === 'monthly') {
+    date.setMonth(date.getMonth() + 1);
+  } else if (frequency === 'yearly') {
+    date.setFullYear(date.getFullYear() + 1);
+  }
+  return date.toISOString().split('T')[0];
+}
+
 export default function App() {
   const [subs, setSubs] = useState([]);
   const [stats, setStats] = useState({ monthly: 0, yearly: 0, count: 0 });
   const [form, setForm] = useState({
-    name: '', price: '', next_payment: '', frequency: 'monthly', category: 'other'
+    name: '', price: '', start_date: '', frequency: 'monthly', category: 'other'
   });
 
   const loadData = async () => {
-    const resSubs = await fetch(`${API}/subscriptions`);
-    const dataSubs = await resSubs.json();
-    setSubs(dataSubs);
-    const resStats = await fetch(`${API}/stats`);
-    const dataStats = await resStats.json();
-    setStats(dataStats);
+    try {
+      const resSubs = await fetch(`${API}/subscriptions`);
+      const dataSubs = await resSubs.json();
+      setSubs(dataSubs);
+      const resStats = await fetch(`${API}/stats`);
+      const dataStats = await resStats.json();
+      setStats(dataStats);
+    } catch (err) {
+      console.error('Ошибка загрузки:', err);
+    }
   };
 
   useEffect(() => { loadData(); }, []);
 
   const addSub = async (e) => {
     e.preventDefault();
-    if (!form.name || !form.price || !form.next_payment) return;
+    if (!form.name || !form.price || !form.start_date) return;
+
+    const next_payment = calculateNextPayment(form.start_date, form.frequency);
+
     await fetch(`${API}/subscriptions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...form, price: parseFloat(form.price) })
+      body: JSON.stringify({
+        name: form.name,
+        price: parseFloat(form.price),
+        next_payment: next_payment,
+        frequency: form.frequency,
+        category: form.category
+      })
     });
-    setForm({ name: '', price: '', next_payment: '', frequency: 'monthly', category: 'other' });
+    setForm({ name: '', price: '', start_date: '', frequency: 'monthly', category: 'other' });
     loadData();
   };
 
@@ -73,8 +96,8 @@ export default function App() {
           <input type="number" step="0.01" placeholder="Цена в ₽" value={form.price}
             onChange={(e) => setForm({...form, price: e.target.value})}
             className="bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500 text-white" />
-          <input type="date" value={form.next_payment}
-            onChange={(e) => setForm({...form, next_payment: e.target.value})}
+          <input type="date" value={form.start_date}
+            onChange={(e) => setForm({...form, start_date: e.target.value})}
             className="bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500 text-white" />
           <select value={form.frequency} onChange={(e) => setForm({...form, frequency: e.target.value})}
             className="bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500 text-white">
