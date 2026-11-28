@@ -6,12 +6,15 @@ from typing import List, Optional
 
 app = FastAPI(title="SubZero API")
 
+from fastapi.middleware.cors import CORSMiddleware
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
-        "https://subzero-six-theta.vercel.app",  # <-- ваш адрес Vercel
+        "https://subzero-six-theta.vercel.app",
+        "https://krovavich.github.io",  # <-- ДОБАВЛЕН GitHub Pages
     ],
     allow_credentials=True,
     allow_methods=["*"],
