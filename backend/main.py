@@ -8,10 +8,10 @@ app = FastAPI(title="SubZero API")
 
 app.add_middleware(
     CORSMiddleware,
-       allow_origins=[
+    allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
-        "https://subzero.vercel.app",  # здесь будет ваш реальный адрес
+        "https://subzero-six-theta.vercel.app",  # <-- ваш адрес Vercel
     ],
     allow_credentials=True,
     allow_methods=["*"],
