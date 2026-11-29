@@ -7,7 +7,8 @@ from typing import List, Optional
 app = FastAPI(title="SubZero API")
 
 from fastapi.middleware.cors import CORSMiddleware
-
+from telegram_notifier import send_notification
+from datetime import datetime, timedelta
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -105,3 +106,17 @@ def get_stats():
         "yearly": round(monthly_total * 12, 2),
         "count": len(rows)
     }
+    @app.get("/check_notifications")
+async def check_notifications():
+    tomorrow = (datetime.now() + timedelta(days=1)).strftime('%Y-%m-%d')
+    subscriptions = db.execute(
+        "SELECT * FROM subscriptions WHERE next_payment = ?", 
+        (tomorrow,)
+    ).fetchall()
+    
+    sent = 0
+    for sub in subscriptions:
+        if await send_notification(sub['name'], sub['price'], sub['next_payment']):
+            sent += 1
+    
+    return {"message": f"Отправлено {sent} уведомлений"}
