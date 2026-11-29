@@ -1,5 +1,7 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from telegram_notifier import send_notification
+from datetime import datetime, timedelta
 from pydantic import BaseModel
 import sqlite3
 from typing import List, Optional
@@ -106,9 +108,6 @@ def get_stats():
         "yearly": round(monthly_total * 12, 2),
         "count": len(rows)
     }
-    @app.get("/check_notifications")
-from telegram_notifier import send_notification
-from datetime import datetime, timedelta
 
 
 @app.get("/check_notifications")
