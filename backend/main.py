@@ -113,14 +113,15 @@ def get_stats():
 @app.get("/check_notifications")
 async def check_notifications():
     tomorrow = (datetime.now() + timedelta(days=1)).strftime('%Y-%m-%d')
-    subscriptions = db.execute(
-        "SELECT * FROM subscriptions WHERE next_payment = ?",
-        (tomorrow,)
-    ).fetchall()
+    conn = sqlite3.connect("subscriptions.db")
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM subscriptions WHERE next_payment = ?", (tomorrow,))
+    subscriptions = cursor.fetchall()
+    conn.close()
 
     sent = 0
     for sub in subscriptions:
-        if await send_notification(sub['name'], sub['price'], sub['next_payment']):
+        if await send_notification(sub[1], sub[2], sub[3]):
             sent += 1
 
     return {"message": f"Отправлено {sent} уведомлений"}
