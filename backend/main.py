@@ -107,21 +107,21 @@ def get_stats():
         "count": len(rows)
     }
     @app.get("/check_notifications")
-
 from telegram_notifier import send_notification
 from datetime import datetime, timedelta
+
 
 @app.get("/check_notifications")
 async def check_notifications():
     tomorrow = (datetime.now() + timedelta(days=1)).strftime('%Y-%m-%d')
     subscriptions = db.execute(
-        "SELECT * FROM subscriptions WHERE next_payment = ?", 
+        "SELECT * FROM subscriptions WHERE next_payment = ?",
         (tomorrow,)
     ).fetchall()
-    
+
     sent = 0
     for sub in subscriptions:
         if await send_notification(sub['name'], sub['price'], sub['next_payment']):
             sent += 1
-    
+
     return {"message": f"Отправлено {sent} уведомлений"}
