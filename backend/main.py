@@ -107,6 +107,11 @@ def get_stats():
         "count": len(rows)
     }
     @app.get("/check_notifications")
+
+from telegram_notifier import send_notification
+from datetime import datetime, timedelta
+
+@app.get("/check_notifications")
 async def check_notifications():
     tomorrow = (datetime.now() + timedelta(days=1)).strftime('%Y-%m-%d')
     subscriptions = db.execute(
