@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-
+import SubscriptionChart from './SubscriptionChart';
 const API = 'https://subzero-production-e39e3fe3.up.railway.app/api';
 
 function calculateNextPayment(startDate, frequency) {
@@ -86,6 +86,8 @@ export default function App() {
           <div className="text-3xl font-bold text-white mt-2">{stats.count}</div>
         </div>
       </div>
+
+      <SubscriptionChart subscriptions={subs} />
 
       <form onSubmit={addSub} className="bg-slate-800 rounded-xl p-6 border border-slate-700 mb-8">
         <h2 className="text-xl font-semibold mb-4">➕ Добавить подписку</h2>
