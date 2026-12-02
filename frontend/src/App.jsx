@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import SubscriptionChart from './SubscriptionChart';
+import { getServiceIcon } from './serviceIcons';
 const API = 'https://subzero-production-e39e3fe3.up.railway.app/api';
 
 function calculateNextPayment(startDate, frequency) {
@@ -120,24 +121,40 @@ export default function App() {
           <div className="p-6 text-slate-400 text-center">Пока нет подписок. Добавьте первую!</div>
         ) : (
           <ul>
-            {subs.map(sub => (
-              <li key={sub.id} className="flex items-center justify-between p-4 border-b border-slate-700 last:border-0 hover:bg-slate-700/50">
-                <div className="flex-1">
-                  <div className="font-semibold">{sub.name}</div>
-                  <div className="text-sm text-slate-400">
-                    {categories[sub.category] || '📦 Другое'} · {sub.frequency === 'monthly' ? 'ежемесячно' : 'ежегодно'}
-                  </div>
-                  <div className="text-xs text-slate-500 mt-1">Следующее списание: {sub.next_payment}</div>
-                </div>
-                <div className="flex items-center gap-4">
-                  <div className="text-xl font-bold text-white">{sub.price} ₽</div>
-                  <button onClick={() => deleteSub(sub.id)} className="text-red-400 hover:text-red-300 text-sm font-medium">Удалить</button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
-}
+            {subs.length === 0 ? (
+  <div className="p-6 text-slate-400 text-center">Пока нет подписок. Добавьте первую!</div>
+) : (
+  <ul>
+    {subs.map(sub => {
+      const iconData = getServiceIcon(sub.category);
+      return (
+        <li key={sub.id} className="flex items-center gap-4 p-4 border-b border-slate-700 last:border-0 hover:bg-slate-700/50 transition">
+          {/* Иконка сервиса */}
+          <div className="flex-shrink-0 w-12 h-12 flex items-center justify-center bg-slate-900 rounded-lg">
+            {iconData.icon}
+          </div>
+          
+          {/* Информация */}
+          <div className="flex-1 min-w-0">
+            <div className="font-semibold text-white truncate">{sub.name}</div>
+            <div className="text-sm text-slate-400">
+              {iconData.name} · {sub.frequency === 'monthly' ? 'ежемесячно' : 'ежегодно'}
+            </div>
+            <div className="text-xs text-slate-500 mt-1">Следующее списание: {sub.next_payment}</div>
+          </div>
+          
+          {/* Цена и кнопка удаления */}
+          <div className="flex items-center gap-4 flex-shrink-0">
+            <div className="text-xl font-bold text-white">{sub.price} ₽</div>
+            <button 
+              onClick={() => deleteSub(sub.id)} 
+              className="text-red-400 hover:text-red-300 text-sm font-medium px-3 py-1 rounded hover:bg-red-400/10 transition"
+            >
+              Удалить
+            </button>
+          </div>
+        </li>
+      );
+    })}
+  </ul>
+)}
