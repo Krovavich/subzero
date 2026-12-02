@@ -127,7 +127,7 @@ export default function App() {
         ) : (
           <ul>
             {subs.map(sub => {
-              const iconData = getServiceIcon(sub.category);
+             const iconData = getServiceIcon(sub.name.toLowerCase()) || getServiceIcon(sub.category);
               return (
                 <li key={sub.id} className="flex items-center gap-4 p-4 border-b border-slate-700 last:border-0 hover:bg-slate-700/50 transition">
                   <div className="flex-shrink-0 w-12 h-12 flex items-center justify-center bg-slate-900 rounded-lg">

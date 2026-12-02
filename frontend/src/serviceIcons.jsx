@@ -146,5 +146,37 @@ export const serviceIcons = {
 
 // Функция для получения иконки по ключу
 export function getServiceIcon(key) {
+  if (!key) return serviceIcons['other'];
+  
+  const lowerKey = key.toLowerCase();
+  
+  // Прямое совпадение
+  if (serviceIcons[lowerKey]) return serviceIcons[lowerKey];
+  
+  // Поиск по частичному совпадению названия
+  for (const [iconKey, iconData] of Object.entries(serviceIcons)) {
+    if (lowerKey.includes(iconKey) || iconKey.includes(lowerKey)) {
+      return iconData;
+    }
+  }
+  
+  // Специальные случаи для русских названий
+  if (lowerKey.includes('кинопоиск') || lowerKey.includes('кино')) return serviceIcons['kinopoisk'];
+  if (lowerKey.includes('нетфликс') || lowerKey.includes('netflix')) return serviceIcons['netflix'];
+  if (lowerKey.includes('spotify') || lowerKey.includes('спотифай')) return serviceIcons['spotify'];
+  if (lowerKey.includes('youtube') || lowerKey.includes('ютуб')) return serviceIcons['youtube'];
+  if (lowerKey.includes('яндекс') && lowerKey.includes('музык')) return serviceIcons['yandex_music'];
+  if (lowerKey.includes('яндекс') && lowerKey.includes('ед')) return serviceIcons['yandex_edu'];
+  if (lowerKey.includes('ivi') || lowerKey.includes('иви')) return serviceIcons['ivi'];
+  if (lowerKey.includes('okko') || lowerKey.includes('окко')) return serviceIcons['okko'];
+  if (lowerKey.includes('apple') || lowerKey.includes('эпл')) return serviceIcons['apple_music'];
+  if (lowerKey.includes('adobe') || lowerKey.includes('адоб')) return serviceIcons['adobe'];
+  if (lowerKey.includes('microsoft') || lowerKey.includes('майкрософт')) return serviceIcons['microsoft'];
+  if (lowerKey.includes('dropbox') || lowerKey.includes('дропбокс')) return serviceIcons['dropbox'];
+  if (lowerKey.includes('google') || lowerKey.includes('гугл')) return serviceIcons['google_drive'];
+  if (lowerKey.includes('delivery') || lowerKey.includes('деливери')) return serviceIcons['delivery_club'];
+  
+  return serviceIcons['other'];
+}
   return serviceIcons[key] || serviceIcons['other'];
 }
