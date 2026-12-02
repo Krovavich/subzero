@@ -1,7 +1,7 @@
-// Иконки популярных сервисов (SVG)
+import React from 'react';
+
 export const serviceIcons = {
-  // Стриминг видео
-  'netflix': {
+  netflix: {
     name: 'Netflix',
     icon: (
       <svg viewBox="0 0 24 24" className="w-8 h-8" fill="#E50914">
@@ -9,7 +9,7 @@ export const serviceIcons = {
       </svg>
     )
   },
-  'youtube': {
+  youtube: {
     name: 'YouTube',
     icon: (
       <svg viewBox="0 0 24 24" className="w-8 h-8" fill="#FF0000">
@@ -17,36 +17,34 @@ export const serviceIcons = {
       </svg>
     )
   },
-  'kinopoisk': {
+  kinopoisk: {
     name: 'КиноПоиск',
     icon: (
-      <svg viewBox="0 0 24 24" className="w-8 h-8" fill="#FF6600">
+      <svg viewBox="0 0 24 24" className="w-8 h-8">
         <circle cx="12" cy="12" r="10" fill="#FF6600"/>
         <text x="12" y="16" textAnchor="middle" fill="white" fontSize="8" fontWeight="bold">KP</text>
       </svg>
     )
   },
-  'ivi': {
+  ivi: {
     name: 'IVI',
     icon: (
-      <svg viewBox="0 0 24 24" className="w-8 h-8" fill="#00AEEF">
+      <svg viewBox="0 0 24 24" className="w-8 h-8">
         <rect width="24" height="24" rx="4" fill="#00AEEF"/>
         <text x="12" y="16" textAnchor="middle" fill="white" fontSize="7" fontWeight="bold">ivi</text>
       </svg>
     )
   },
-  'okko': {
+  okko: {
     name: 'Okko',
     icon: (
-      <svg viewBox="0 0 24 24" className="w-8 h-8" fill="#6B21A8">
+      <svg viewBox="0 0 24 24" className="w-8 h-8">
         <rect width="24" height="24" rx="4" fill="#6B21A8"/>
         <text x="12" y="16" textAnchor="middle" fill="white" fontSize="6" fontWeight="bold">OKKO</text>
       </svg>
     )
   },
-  
-  // Музыка
-  'spotify': {
+  spotify: {
     name: 'Spotify',
     icon: (
       <svg viewBox="0 0 24 24" className="w-8 h-8" fill="#1DB954">
@@ -54,16 +52,16 @@ export const serviceIcons = {
       </svg>
     )
   },
-  'yandex_music': {
+  yandex_music: {
     name: 'Яндекс Музыка',
     icon: (
-      <svg viewBox="0 0 24 24" className="w-8 h-8" fill="#FFCC00">
+      <svg viewBox="0 0 24 24" className="w-8 h-8">
         <circle cx="12" cy="12" r="10" fill="#FFCC00"/>
         <text x="12" y="16" textAnchor="middle" fill="black" fontSize="8" fontWeight="bold">ЯМ</text>
       </svg>
     )
   },
-  'apple_music': {
+  apple_music: {
     name: 'Apple Music',
     icon: (
       <svg viewBox="0 0 24 24" className="w-8 h-8" fill="#FA243C">
@@ -71,9 +69,7 @@ export const serviceIcons = {
       </svg>
     )
   },
-  
-  // Софт и облака
-  'adobe': {
+  adobe: {
     name: 'Adobe',
     icon: (
       <svg viewBox="0 0 24 24" className="w-8 h-8" fill="#FF0000">
@@ -82,7 +78,7 @@ export const serviceIcons = {
       </svg>
     )
   },
-  'microsoft': {
+  microsoft: {
     name: 'Microsoft 365',
     icon: (
       <svg viewBox="0 0 24 24" className="w-8 h-8">
@@ -93,7 +89,7 @@ export const serviceIcons = {
       </svg>
     )
   },
-  'dropbox': {
+  dropbox: {
     name: 'Dropbox',
     icon: (
       <svg viewBox="0 0 24 24" className="w-8 h-8" fill="#0061FE">
@@ -101,7 +97,7 @@ export const serviceIcons = {
       </svg>
     )
   },
-  'google_drive': {
+  google_drive: {
     name: 'Google Drive',
     icon: (
       <svg viewBox="0 0 24 24" className="w-8 h-8">
@@ -111,32 +107,28 @@ export const serviceIcons = {
       </svg>
     )
   },
-  
-  // Еда и доставка
-  'yandex_edu': {
+  yandex_edu: {
     name: 'Яндекс Еда',
     icon: (
-      <svg viewBox="0 0 24 24" className="w-8 h-8" fill="#FFCC00">
+      <svg viewBox="0 0 24 24" className="w-8 h-8">
         <circle cx="12" cy="12" r="10" fill="#FFCC00"/>
         <text x="12" y="16" textAnchor="middle" fill="black" fontSize="7" fontWeight="bold">ЕДА</text>
       </svg>
     )
   },
-  'delivery_club': {
+  delivery_club: {
     name: 'Delivery Club',
     icon: (
-      <svg viewBox="0 0 24 24" className="w-8 h-8" fill="#00A651">
+      <svg viewBox="0 0 24 24" className="w-8 h-8">
         <rect width="24" height="24" rx="4" fill="#00A651"/>
         <text x="12" y="16" textAnchor="middle" fill="white" fontSize="5" fontWeight="bold">DC</text>
       </svg>
     )
   },
-  
-  // Другое
-  'other': {
+  other: {
     name: 'Другое',
     icon: (
-      <svg viewBox="0 0 24 24" className="w-8 h-8" fill="#64748b">
+      <svg viewBox="0 0 24 24" className="w-8 h-8">
         <rect width="24" height="24" rx="4" fill="#64748b"/>
         <text x="12" y="16" textAnchor="middle" fill="white" fontSize="10" fontWeight="bold">?</text>
       </svg>
@@ -144,23 +136,19 @@ export const serviceIcons = {
   }
 };
 
-// Функция для получения иконки по ключу
 export function getServiceIcon(key) {
   if (!key) return serviceIcons['other'];
   
   const lowerKey = key.toLowerCase();
   
-  // Прямое совпадение
   if (serviceIcons[lowerKey]) return serviceIcons[lowerKey];
   
-  // Поиск по частичному совпадению названия
   for (const [iconKey, iconData] of Object.entries(serviceIcons)) {
     if (lowerKey.includes(iconKey) || iconKey.includes(lowerKey)) {
       return iconData;
     }
   }
   
-  // Специальные случаи для русских названий
   if (lowerKey.includes('кинопоиск') || lowerKey.includes('кино')) return serviceIcons['kinopoisk'];
   if (lowerKey.includes('нетфликс') || lowerKey.includes('netflix')) return serviceIcons['netflix'];
   if (lowerKey.includes('spotify') || lowerKey.includes('спотифай')) return serviceIcons['spotify'];
@@ -177,6 +165,4 @@ export function getServiceIcon(key) {
   if (lowerKey.includes('delivery') || lowerKey.includes('деливери')) return serviceIcons['delivery_club'];
   
   return serviceIcons['other'];
-}
-  return serviceIcons[key] || serviceIcons['other'];
 }
