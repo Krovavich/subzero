@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import SubscriptionChart from './SubscriptionChart';
 import { getServiceIcon } from './serviceIcons.jsx';
-
+import * as XLSX from 'xlsx';
 const API = 'https://subzero-production-e39e3fe3.up.railway.app/api';
 
 function calculateNextPayment(startDate, frequency) {
@@ -61,7 +61,31 @@ export default function App() {
     await fetch(`${API}/subscriptions/${id}`, { method: 'DELETE' });
     loadData();
   };
+const exportToExcel = () => {
+  if (subs.length === 0) return;
 
+  const categoryNames = {
+    streaming: 'Стриминг', music: 'Музыка', software: 'Софт',
+    ai: 'ИИ', cloud: 'Облако', food: 'Еда', other: 'Другое'
+  };
+
+  const data = subs.map(sub => ({
+    'Название': sub.name,
+    'Категория': categoryNames[sub.category] || 'Другое',
+    'Частота': sub.frequency === 'monthly' ? 'Ежемесячно' : 'Ежегодно',
+    'Цена, ₽': sub.price,
+    'Следующее списание': sub.next_payment
+  }));
+
+  const ws = XLSX.utils.json_to_sheet(data);
+  ws['!cols'] = [{ wch: 20 }, { wch: 15 }, { wch: 15 }, { wch: 12 }, { wch: 20 }];
+  
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Подписки');
+  
+  const fileName = `SubZero_отчёт_${new Date().toISOString().split('T')[0]}.xlsx`;
+  XLSX.writeFile(wb, fileName);
+};
   const categories = {
     streaming: '🎬 Стриминг', music: '🎵 Музыка', software: '💻 Софт',
     ai: '🤖 ИИ', cloud: '☁️ Облако', food: '🍔 Еда', other: '📦 Другое'
@@ -121,7 +145,19 @@ export default function App() {
 
       {/* Список подписок с иконками */}
       <div className="bg-slate-800 rounded-xl border border-slate-700">
-        <h2 className="text-xl font-semibold p-6 border-b border-slate-700">📋 Мои подписки</h2>
+        <div className="flex items-center justify-between p-6 border-b border-slate-700">
+  <h2 className="text-xl font-semibold">📋 Мои подписки</h2>
+  <button
+    onClick={exportToExcel}
+    disabled={subs.length === 0}
+    className="bg-green-600 hover:bg-green-700 disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-sm font-semibold px-4 py-2 rounded-lg transition flex items-center gap-2"
+  >
+    <svg viewBox="0 0 24 24" className="w-4 h-4" fill="currentColor">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
+    </svg>
+    Скачать Excel
+  </button>
+</div>
         {subs.length === 0 ? (
           <div className="p-6 text-slate-400 text-center">Пока нет подписок. Добавьте первую!</div>
         ) : (
