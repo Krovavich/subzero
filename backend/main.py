@@ -53,7 +53,25 @@ def delete_subscription(sub_id: int):
     if affected == 0:
         raise HTTPException(status_code=404, detail="Подписка не найдена")
     return {"ok": True}
-
+@app.put("/api/subscriptions/{sub_id}")
+def update_subscription(sub_id: int, sub: dict):
+    conn = get_db_connection()
+    cursor = conn.cursor(cursor_factory=RealDictCursor)
+    cursor.execute(
+        """UPDATE subscriptions 
+           SET name = %s, price = %s, next_payment = %s, frequency = %s, category = %s
+           WHERE id = %s
+           RETURNING *""",
+        (sub['name'], sub['price'], sub['next_payment'], sub['frequency'], sub['category'], sub_id)
+    )
+    updated_sub = cursor.fetchone()
+    conn.commit()
+    conn.close()
+    
+    if not updated_sub:
+        raise HTTPException(status_code=404, detail="Подписка не найдена")
+    
+    return updated_sub
 @app.get("/api/stats")
 def get_stats():
     conn = get_db_connection()
