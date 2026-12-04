@@ -125,25 +125,25 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen p-6 max-w-5xl mx-auto">
-      <header className="mb-8">
-        <h1 className="text-4xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">SubZero</h1>
-        <p className="text-slate-400 mt-2">Ноль рублей на забытые подписки</p>
+    <div className="min-h-screen p-3 sm:p-6 max-w-5xl mx-auto overflow-x-hidden">
+      <header className="mb-6 sm:mb-8">
+        <h1 className="text-3xl sm:text-4xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">SubZero</h1>
+        <p className="text-slate-400 mt-2 text-sm sm:text-base">Ноль рублей на забытые подписки</p>
       </header>
 
       {/* Карточки статистики */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
-          <div className="text-slate-400 text-sm">В месяц</div>
-          <div className="text-3xl font-bold text-white mt-2">{stats.monthly} ₽</div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-6 sm:mb-8">
+        <div className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700">
+          <div className="text-slate-400 text-xs sm:text-sm">В месяц</div>
+          <div className="text-2xl sm:text-3xl font-bold text-white mt-2">{stats.monthly} ₽</div>
         </div>
-        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
-          <div className="text-slate-400 text-sm">В год</div>
-          <div className="text-3xl font-bold text-white mt-2">{stats.yearly} ₽</div>
+        <div className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700">
+          <div className="text-slate-400 text-xs sm:text-sm">В год</div>
+          <div className="text-2xl sm:text-3xl font-bold text-white mt-2">{stats.yearly} ₽</div>
         </div>
-        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
-          <div className="text-slate-400 text-sm">Активных подписок</div>
-          <div className="text-3xl font-bold text-white mt-2">{stats.count}</div>
+        <div className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700">
+          <div className="text-slate-400 text-xs sm:text-sm">Активных подписок</div>
+          <div className="text-2xl sm:text-3xl font-bold text-white mt-2">{stats.count}</div>
         </div>
       </div>
 
@@ -151,39 +151,39 @@ export default function App() {
       <SubscriptionChart subscriptions={subs} />
 
       {/* Форма добавления */}
-      <form onSubmit={addSub} className="bg-slate-800 rounded-xl p-6 border border-slate-700 mb-8">
-        <h2 className="text-xl font-semibold mb-4">➕ Добавить подписку</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <form onSubmit={addSub} className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700 mb-6 sm:mb-8">
+        <h2 className="text-lg sm:text-xl font-semibold mb-4">➕ Добавить подписку</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
           <input type="text" placeholder="Название (например, Netflix)" value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500 text-white" />
+            className="bg-slate-900 border border-slate-700 rounded-lg px-3 sm:px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm sm:text-base" />
           <input type="number" step="0.01" placeholder="Цена в ₽" value={form.price}
             onChange={(e) => setForm({ ...form, price: e.target.value })}
-            className="bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500 text-white" />
+            className="bg-slate-900 border border-slate-700 rounded-lg px-3 sm:px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm sm:text-base" />
           <input type="date" value={form.start_date}
             onChange={(e) => setForm({ ...form, start_date: e.target.value })}
-            className="bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500 text-white" />
+            className="bg-slate-900 border border-slate-700 rounded-lg px-3 sm:px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm sm:text-base" />
           <select value={form.frequency} onChange={(e) => setForm({ ...form, frequency: e.target.value })}
-            className="bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500 text-white">
+            className="bg-slate-900 border border-slate-700 rounded-lg px-3 sm:px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm sm:text-base">
             <option value="monthly">Ежемесячно</option>
             <option value="yearly">Ежегодно</option>
           </select>
           <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}
-            className="bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500 text-white md:col-span-2">
+            className="bg-slate-900 border border-slate-700 rounded-lg px-3 sm:px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm sm:text-base sm:col-span-2">
             {Object.entries(categories).map(([k, v]) => (<option key={k} value={k}>{v}</option>))}
           </select>
         </div>
-        <button type="submit" className="mt-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-2 rounded-lg transition">Добавить</button>
+        <button type="submit" className="mt-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-2 rounded-lg transition text-sm sm:text-base">Добавить</button>
       </form>
 
       {/* Список подписок */}
-      <div className="bg-slate-800 rounded-xl border border-slate-700">
-        <div className="flex items-center justify-between p-6 border-b border-slate-700">
-          <h2 className="text-xl font-semibold">📋 Мои подписки</h2>
+      <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 sm:p-6 border-b border-slate-700 gap-3">
+          <h2 className="text-lg sm:text-xl font-semibold">📋 Мои подписки</h2>
           <button
             onClick={exportToExcel}
             disabled={subs.length === 0}
-            className="bg-green-600 hover:bg-green-700 disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-sm font-semibold px-4 py-2 rounded-lg transition flex items-center gap-2"
+            className="bg-green-600 hover:bg-green-700 disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 rounded-lg transition flex items-center gap-2 w-full sm:w-auto justify-center"
           >
             <svg viewBox="0 0 24 24" className="w-4 h-4" fill="currentColor">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
@@ -193,21 +193,21 @@ export default function App() {
         </div>
 
         {subs.length === 0 ? (
-          <div className="p-6 text-slate-400 text-center">Пока нет подписок. Добавьте первую!</div>
+          <div className="p-6 text-slate-400 text-center text-sm sm:text-base">Пока нет подписок. Добавьте первую!</div>
         ) : (
-          <ul>
+          <ul className="divide-y divide-slate-700">
             {subs.map(sub => {
               const iconData = getServiceIcon(sub.name.toLowerCase()) || getServiceIcon(sub.category);
 
               if (editingId === sub.id) {
                 return (
-                  <li key={sub.id} className="p-4 border-b border-slate-700 bg-slate-900/50">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+                  <li key={sub.id} className="p-3 sm:p-4 bg-slate-900/50">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3 mb-3">
                       <input
                         type="text"
                         value={editForm.name}
                         onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500"
+                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm"
                         placeholder="Название"
                       />
                       <input
@@ -215,19 +215,19 @@ export default function App() {
                         step="0.01"
                         value={editForm.price}
                         onChange={(e) => setEditForm({ ...editForm, price: parseFloat(e.target.value) })}
-                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500"
+                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm"
                         placeholder="Цена"
                       />
                       <input
                         type="date"
                         value={editForm.next_payment}
                         onChange={(e) => setEditForm({ ...editForm, next_payment: e.target.value })}
-                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500"
+                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm"
                       />
                       <select
                         value={editForm.frequency}
                         onChange={(e) => setEditForm({ ...editForm, frequency: e.target.value })}
-                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500"
+                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm"
                       >
                         <option value="monthly">Ежемесячно</option>
                         <option value="yearly">Ежегодно</option>
@@ -235,7 +235,7 @@ export default function App() {
                       <select
                         value={editForm.category}
                         onChange={(e) => setEditForm({ ...editForm, category: e.target.value })}
-                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 md:col-span-2"
+                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm sm:col-span-2"
                       >
                         {Object.entries(categories).map(([k, v]) => (
                           <option key={k} value={k}>{v}</option>
@@ -245,13 +245,13 @@ export default function App() {
                     <div className="flex gap-2">
                       <button
                         onClick={saveEdit}
-                        className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition"
+                        className="bg-green-600 hover:bg-green-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex-1"
                       >
                         💾 Сохранить
                       </button>
                       <button
                         onClick={cancelEdit}
-                        className="bg-slate-600 hover:bg-slate-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition"
+                        className="bg-slate-600 hover:bg-slate-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex-1"
                       >
                         ❌ Отмена
                       </button>
@@ -261,31 +261,35 @@ export default function App() {
               }
 
               return (
-                <li key={sub.id} className="flex items-center gap-4 p-4 border-b border-slate-700 last:border-0 hover:bg-slate-700/50 transition">
-                  <div className="flex-shrink-0 w-12 h-12 flex items-center justify-center bg-slate-900 rounded-lg">
-                    {iconData.icon}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-white truncate">{sub.name}</div>
-                    <div className="text-sm text-slate-400">
-                      {iconData.name} · {sub.frequency === 'monthly' ? 'ежемесячно' : 'ежегодно'}
+                <li key={sub.id} className="p-3 sm:p-4 hover:bg-slate-700/50 transition">
+                  <div className="flex items-start gap-3">
+                    <div className="flex-shrink-0 w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center bg-slate-900 rounded-lg">
+                      {iconData.icon}
                     </div>
-                    <div className="text-xs text-slate-500 mt-1">Следующее списание: {sub.next_payment}</div>
-                  </div>
-                  <div className="flex items-center gap-3 flex-shrink-0">
-                    <div className="text-xl font-bold text-white">{sub.price} ₽</div>
-                    <button
-                      onClick={() => startEdit(sub)}
-                      className="text-blue-400 hover:text-blue-300 text-sm font-medium px-3 py-1 rounded hover:bg-blue-400/10 transition"
-                    >
-                      ✏️ Изменить
-                    </button>
-                    <button
-                      onClick={() => deleteSub(sub.id)}
-                      className="text-red-400 hover:text-red-300 text-sm font-medium px-3 py-1 rounded hover:bg-red-400/10 transition"
-                    >
-                      Удалить
-                    </button>
+                    <div className="flex-1 min-w-0">
+                      <div className="font-semibold text-white text-sm sm:text-base truncate">{sub.name}</div>
+                      <div className="text-xs sm:text-sm text-slate-400 mt-1">
+                        {iconData.name} · {sub.frequency === 'monthly' ? 'ежемесячно' : 'ежегодно'}
+                      </div>
+                      <div className="text-xs text-slate-500 mt-1 whitespace-nowrap">Следующее списание: {sub.next_payment}</div>
+                    </div>
+                    <div className="flex-shrink-0 text-right">
+                      <div className="text-lg sm:text-xl font-bold text-white whitespace-nowrap">{sub.price} ₽</div>
+                      <div className="flex gap-1 sm:gap-2 mt-2 justify-end">
+                        <button
+                          onClick={() => startEdit(sub)}
+                          className="text-blue-400 hover:text-blue-300 text-xs sm:text-sm font-medium px-2 sm:px-3 py-1 rounded hover:bg-blue-400/10 transition"
+                        >
+                          ✏️
+                        </button>
+                        <button
+                          onClick={() => deleteSub(sub.id)}
+                          className="text-red-400 hover:text-red-300 text-xs sm:text-sm font-medium px-2 sm:px-3 py-1 rounded hover:bg-red-400/10 transition"
+                        >
+                          🗑️
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </li>
               );
