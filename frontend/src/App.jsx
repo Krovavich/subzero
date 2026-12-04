@@ -1,8 +1,6 @@
 import { useState, useEffect } from 'react';
 import SubscriptionChart from './SubscriptionChart';
 import { getServiceIcon } from './serviceIcons';
-import { supabase } from './supabaseClient';
-import Login from './Login';
 import * as XLSX from 'xlsx';
 
 const API = 'https://subzero-production-e39e3fe3.up.railway.app/api';
@@ -18,7 +16,6 @@ function calculateNextPayment(startDate, frequency) {
 }
 
 export default function App() {
-  const [user, setUser] = useState(null);
   const [subs, setSubs] = useState([]);
   const [stats, setStats] = useState({ monthly: 0, yearly: 0, count: 0 });
   const [form, setForm] = useState({
@@ -34,48 +31,12 @@ export default function App() {
     ai: '🤖 ИИ', cloud: '☁️ Облако', food: '🍔 Еда', other: '📦 Другое'
   };
 
-  // Проверяем авторизацию при загрузке
-  useEffect(() => {
-    const checkUser = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.user) {
-        setUser(session.user);
-      }
-    };
-    checkUser();
-
-    // Слушаем изменения авторизации
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
-    });
-
-    return () => subscription.unsubscribe();
-  }, []);
-
-  // Загружаем данные только если пользователь авторизован
-  useEffect(() => {
-    if (user) {
-      loadData();
-    }
-  }, [user]);
-
-  const getAuthHeaders = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    return {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${session?.access_token}`
-    };
-  };
-
   const loadData = async () => {
     try {
-      const headers = await getAuthHeaders();
-      
-      const resSubs = await fetch(`${API}/subscriptions`, { headers });
+      const resSubs = await fetch(`${API}/subscriptions`);
       const dataSubs = await resSubs.json();
-      setSubs(dataSubs);
-      
-      const resStats = await fetch(`${API}/stats`, { headers });
+      setSubs(Array.isArray(dataSubs) ? dataSubs : []);
+      const resStats = await fetch(`${API}/stats`);
       const dataStats = await resStats.json();
       setStats(dataStats);
     } catch (err) {
@@ -83,16 +44,17 @@ export default function App() {
     }
   };
 
+  useEffect(() => { loadData(); }, []);
+
   const addSub = async (e) => {
     e.preventDefault();
     if (!form.name || !form.price || !form.start_date) return;
 
     const next_payment = calculateNextPayment(form.start_date, form.frequency);
-    const headers = await getAuthHeaders();
 
     await fetch(`${API}/subscriptions`, {
       method: 'POST',
-      headers,
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         name: form.name,
         price: parseFloat(form.price),
@@ -106,8 +68,7 @@ export default function App() {
   };
 
   const deleteSub = async (id) => {
-    const headers = await getAuthHeaders();
-    await fetch(`${API}/subscriptions/${id}`, { method: 'DELETE', headers });
+    await fetch(`${API}/subscriptions/${id}`, { method: 'DELETE' });
     loadData();
   };
 
@@ -128,10 +89,9 @@ export default function App() {
   };
 
   const saveEdit = async () => {
-    const headers = await getAuthHeaders();
     await fetch(`${API}/subscriptions/${editingId}`, {
       method: 'PUT',
-      headers,
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(editForm)
     });
     cancelEdit();
@@ -164,35 +124,13 @@ export default function App() {
     XLSX.writeFile(wb, fileName);
   };
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    setUser(null);
-    setSubs([]);
-    setStats({ monthly: 0, yearly: 0, count: 0 });
-  };
-
-  // Если не авторизован — показываем форму входа
-  if (!user) {
-    return <Login onLogin={setUser} />;
-  }
-
   return (
     <div className="min-h-screen p-3 sm:p-6 max-w-5xl mx-auto overflow-x-hidden">
-      <header className="mb-6 sm:mb-8 flex justify-between items-start">
-        <div>
-          <h1 className="text-3xl sm:text-4xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">SubZero</h1>
-          <p className="text-slate-400 mt-2 text-sm sm:text-base">Ноль рублей на забытые подписки</p>
-          <p className="text-slate-500 text-xs mt-1">{user.email}</p>
-        </div>
-        <button
-          onClick={handleLogout}
-          className="text-slate-400 hover:text-white text-sm px-3 py-1 rounded border border-slate-700 hover:border-slate-500 transition"
-        >
-          Выйти
-        </button>
+      <header className="mb-6 sm:mb-8">
+        <h1 className="text-3xl sm:text-4xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">SubZero</h1>
+        <p className="text-slate-400 mt-2 text-sm sm:text-base">Ноль рублей на забытые подписки</p>
       </header>
 
-      {/* Карточки статистики */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-6 sm:mb-8">
         <div className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700">
           <div className="text-slate-400 text-xs sm:text-sm">В месяц</div>
@@ -208,10 +146,8 @@ export default function App() {
         </div>
       </div>
 
-      {/* График расходов */}
       <SubscriptionChart subscriptions={subs} />
 
-      {/* Форма добавления */}
       <form onSubmit={addSub} className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700 mb-6 sm:mb-8">
         <h2 className="text-lg sm:text-xl font-semibold mb-4">➕ Добавить подписку</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -237,7 +173,6 @@ export default function App() {
         <button type="submit" className="mt-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-2 rounded-lg transition text-sm sm:text-base">Добавить</button>
       </form>
 
-      {/* Список подписок */}
       <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 sm:p-6 border-b border-slate-700 gap-3">
           <h2 className="text-lg sm:text-xl font-semibold">📋 Мои подписки</h2>
@@ -264,58 +199,34 @@ export default function App() {
                 return (
                   <li key={sub.id} className="p-3 sm:p-4 bg-slate-900/50">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3 mb-3">
-                      <input
-                        type="text"
-                        value={editForm.name}
+                      <input type="text" value={editForm.name}
                         onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm"
-                        placeholder="Название"
-                      />
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={editForm.price}
+                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm" placeholder="Название" />
+                      <input type="number" step="0.01" value={editForm.price}
                         onChange={(e) => setEditForm({ ...editForm, price: parseFloat(e.target.value) })}
-                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm"
-                        placeholder="Цена"
-                      />
-                      <input
-                        type="date"
-                        value={editForm.next_payment}
+                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm" placeholder="Цена" />
+                      <input type="date" value={editForm.next_payment}
                         onChange={(e) => setEditForm({ ...editForm, next_payment: e.target.value })}
-                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm"
-                      />
-                      <select
-                        value={editForm.frequency}
+                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm" />
+                      <select value={editForm.frequency}
                         onChange={(e) => setEditForm({ ...editForm, frequency: e.target.value })}
-                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm"
-                      >
+                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm">
                         <option value="monthly">Ежемесячно</option>
                         <option value="yearly">Ежегодно</option>
                       </select>
-                      <select
-                        value={editForm.category}
+                      <select value={editForm.category}
                         onChange={(e) => setEditForm({ ...editForm, category: e.target.value })}
-                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm sm:col-span-2"
-                      >
+                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm sm:col-span-2">
                         {Object.entries(categories).map(([k, v]) => (
                           <option key={k} value={k}>{v}</option>
                         ))}
                       </select>
                     </div>
                     <div className="flex gap-2">
-                      <button
-                        onClick={saveEdit}
-                        className="bg-green-600 hover:bg-green-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex-1"
-                      >
-                        💾 Сохранить
-                      </button>
-                      <button
-                        onClick={cancelEdit}
-                        className="bg-slate-600 hover:bg-slate-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex-1"
-                      >
-                        ❌ Отмена
-                      </button>
+                      <button onClick={saveEdit}
+                        className="bg-green-600 hover:bg-green-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex-1">💾 Сохранить</button>
+                      <button onClick={cancelEdit}
+                        className="bg-slate-600 hover:bg-slate-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex-1">❌ Отмена</button>
                     </div>
                   </li>
                 );
@@ -337,18 +248,10 @@ export default function App() {
                     <div className="flex-shrink-0 text-right">
                       <div className="text-lg sm:text-xl font-bold text-white whitespace-nowrap">{sub.price} ₽</div>
                       <div className="flex gap-1 sm:gap-2 mt-2 justify-end">
-                        <button
-                          onClick={() => startEdit(sub)}
-                          className="text-blue-400 hover:text-blue-300 text-xs sm:text-sm font-medium px-2 sm:px-3 py-1 rounded hover:bg-blue-400/10 transition"
-                        >
-                          ✏️
-                        </button>
-                        <button
-                          onClick={() => deleteSub(sub.id)}
-                          className="text-red-400 hover:text-red-300 text-xs sm:text-sm font-medium px-2 sm:px-3 py-1 rounded hover:bg-red-400/10 transition"
-                        >
-                          🗑️
-                        </button>
+                        <button onClick={() => startEdit(sub)}
+                          className="text-blue-400 hover:text-blue-300 text-xs sm:text-sm font-medium px-2 sm:px-3 py-1 rounded hover:bg-blue-400/10 transition">✏️</button>
+                        <button onClick={() => deleteSub(sub.id)}
+                          className="text-red-400 hover:text-red-300 text-xs sm:text-sm font-medium px-2 sm:px-3 py-1 rounded hover:bg-red-400/10 transition">🗑️</button>
                       </div>
                     </div>
                   </div>

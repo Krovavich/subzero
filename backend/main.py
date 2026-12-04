@@ -1,12 +1,10 @@
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.security import HTTPBearer
 import os
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from datetime import datetime, timedelta
 from telegram_notifier import send_notification
-from auth import get_current_user
 
 app = FastAPI()
 
@@ -25,38 +23,26 @@ def get_db_connection():
     )
     return conn
 
-# ============ AUTH ENDPOINTS ============
-
-@app.get("/auth/me")
-async def get_me(user: dict = Depends(get_current_user)):
-    """Вернуть информацию о текущем пользователе"""
-    return user
-
-# ============ SUBSCRIPTIONS ============
-
 @app.get("/api/subscriptions")
-def get_subscriptions(user: dict = Depends(get_current_user)):
+def get_subscriptions():
     conn = get_db_connection()
     cursor = conn.cursor(cursor_factory=RealDictCursor)
-    cursor.execute(
-        "SELECT * FROM subscriptions WHERE user_id = %s ORDER BY id DESC",
-        (user["user_id"],)
-    )
+    cursor.execute("SELECT * FROM subscriptions ORDER BY id DESC")
     rows = cursor.fetchall()
     conn.close()
     return rows
 
 @app.post("/api/subscriptions")
-def create_subscription(sub: dict, user: dict = Depends(get_current_user)):
+def create_subscription(sub: dict):
     conn = get_db_connection()
     cursor = conn.cursor(cursor_factory=RealDictCursor)
     cursor.execute(
         """INSERT INTO subscriptions 
-           (name, price, next_payment, frequency, category, user_id) 
-           VALUES (%s, %s, %s, %s, %s, %s) 
+           (name, price, next_payment, frequency, category) 
+           VALUES (%s, %s, %s, %s, %s) 
            RETURNING *""",
         (sub['name'], sub['price'], sub['next_payment'], 
-         sub['frequency'], sub['category'], user["user_id"])
+         sub['frequency'], sub['category'])
     )
     new_sub = cursor.fetchone()
     conn.commit()
@@ -64,16 +50,16 @@ def create_subscription(sub: dict, user: dict = Depends(get_current_user)):
     return new_sub
 
 @app.put("/api/subscriptions/{sub_id}")
-def update_subscription(sub_id: int, sub: dict, user: dict = Depends(get_current_user)):
+def update_subscription(sub_id: int, sub: dict):
     conn = get_db_connection()
     cursor = conn.cursor(cursor_factory=RealDictCursor)
     cursor.execute(
         """UPDATE subscriptions 
            SET name = %s, price = %s, next_payment = %s, frequency = %s, category = %s
-           WHERE id = %s AND user_id = %s
+           WHERE id = %s
            RETURNING *""",
         (sub['name'], sub['price'], sub['next_payment'], 
-         sub['frequency'], sub['category'], sub_id, user["user_id"])
+         sub['frequency'], sub['category'], sub_id)
     )
     updated_sub = cursor.fetchone()
     conn.commit()
@@ -83,13 +69,10 @@ def update_subscription(sub_id: int, sub: dict, user: dict = Depends(get_current
     return updated_sub
 
 @app.delete("/api/subscriptions/{sub_id}")
-def delete_subscription(sub_id: int, user: dict = Depends(get_current_user)):
+def delete_subscription(sub_id: int):
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute(
-        "DELETE FROM subscriptions WHERE id = %s AND user_id = %s",
-        (sub_id, user["user_id"])
-    )
+    cursor.execute("DELETE FROM subscriptions WHERE id = %s", (sub_id,))
     affected = cursor.rowcount
     conn.commit()
     conn.close()
@@ -98,13 +81,10 @@ def delete_subscription(sub_id: int, user: dict = Depends(get_current_user)):
     return {"ok": True}
 
 @app.get("/api/stats")
-def get_stats(user: dict = Depends(get_current_user)):
+def get_stats():
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute(
-        "SELECT price, frequency FROM subscriptions WHERE user_id = %s",
-        (user["user_id"],)
-    )
+    cursor.execute("SELECT price, frequency FROM subscriptions")
     rows = cursor.fetchall()
     conn.close()
     
@@ -123,7 +103,6 @@ def get_stats(user: dict = Depends(get_current_user)):
 
 @app.get("/check_notifications")
 async def check_notifications():
-    """Эндпоинт для GitHub Actions — без авторизации"""
     tomorrow = (datetime.now() + timedelta(days=1)).strftime('%Y-%m-%d')
     conn = get_db_connection()
     cursor = conn.cursor(cursor_factory=RealDictCursor)
