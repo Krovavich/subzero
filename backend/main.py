@@ -1,9 +1,10 @@
-from telegram_notifier import send_notification
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 import os
 import psycopg2
 from psycopg2.extras import RealDictCursor
+from datetime import datetime, timedelta
+from telegram_notifier import send_notification
 
 app = FastAPI()
 
@@ -86,7 +87,7 @@ def get_stats():
         "monthly": round(monthly_total, 2),
         "yearly": round(monthly_total * 12, 2),
         "count": len(rows)
-    from datetime import timedelta
+    }
 
 @app.get("/check_notifications")
 async def check_notifications():
@@ -96,11 +97,8 @@ async def check_notifications():
     cursor.execute("SELECT * FROM subscriptions WHERE next_payment = %s", (tomorrow,))
     subscriptions = cursor.fetchall()
     conn.close()
-
     sent = 0
     for sub in subscriptions:
         if await send_notification(sub['name'], sub['price'], sub['next_payment']):
             sent += 1
-
-    return {"message": f"Отправлено {sent} уведомлений"}    
-    }
+    return {"message": f"Отправлено {sent} уведомлений"}
