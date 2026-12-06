@@ -19,8 +19,6 @@ app.add_middleware(
 def get_db_connection():
     conn = psycopg2.connect(
         os.environ.get('DATABASE_URL'),
-        prepare_threshold=0
-    )
     return conn
 
 @app.get("/api/subscriptions")
