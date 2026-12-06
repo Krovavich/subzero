@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 import SubscriptionChart from './SubscriptionChart';
 import { getServiceIcon } from './serviceIcons';
+import { supabase } from './supabaseClient';
+import Login from './Login';
 import * as XLSX from 'xlsx';
 
 const API = 'https://subzero-production-e39e3fe3.up.railway.app/api';
 
-// Рассчитывает следующее списание: дата + 1 месяц или + 1 год
 function calculateNextPayment(startDate, frequency) {
   const date = new Date(startDate);
   if (frequency === 'monthly') {
@@ -17,6 +18,7 @@ function calculateNextPayment(startDate, frequency) {
 }
 
 export default function App() {
+  const [user, setUser] = useState(null);
   const [subs, setSubs] = useState([]);
   const [stats, setStats] = useState({ monthly: 0, yearly: 0, count: 0 });
   const [form, setForm] = useState({
@@ -32,12 +34,39 @@ export default function App() {
     ai: '🤖 ИИ', cloud: '☁️ Облако', food: '🍔 Еда', other: '📦 Другое'
   };
 
+  useEffect(() => {
+    const checkUser = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user) setUser(session.user);
+    };
+    checkUser();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (user) loadData();
+  }, [user]);
+
+  const getAuthHeaders = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    return {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${session?.access_token}`
+    };
+  };
+
   const loadData = async () => {
     try {
-      const resSubs = await fetch(`${API}/subscriptions`);
+      const headers = await getAuthHeaders();
+      const resSubs = await fetch(`${API}/subscriptions`, { headers });
       const dataSubs = await resSubs.json();
       setSubs(Array.isArray(dataSubs) ? dataSubs : []);
-      const resStats = await fetch(`${API}/stats`);
+      const resStats = await fetch(`${API}/stats`, { headers });
       const dataStats = await resStats.json();
       setStats(dataStats);
     } catch (err) {
@@ -45,21 +74,19 @@ export default function App() {
     }
   };
 
-  useEffect(() => { loadData(); }, []);
-
   const addSub = async (e) => {
     e.preventDefault();
     if (!form.name || !form.price || !form.start_date) return;
-
     const next_payment = calculateNextPayment(form.start_date, form.frequency);
+    const headers = await getAuthHeaders();
 
     await fetch(`${API}/subscriptions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         name: form.name,
         price: parseFloat(form.price),
-        next_payment: next_payment,
+        next_payment,
         frequency: form.frequency,
         category: form.category
       })
@@ -69,7 +96,8 @@ export default function App() {
   };
 
   const deleteSub = async (id) => {
-    await fetch(`${API}/subscriptions/${id}`, { method: 'DELETE' });
+    const headers = await getAuthHeaders();
+    await fetch(`${API}/subscriptions/${id}`, { method: 'DELETE', headers });
     loadData();
   };
 
@@ -78,7 +106,7 @@ export default function App() {
     setEditForm({
       name: sub.name,
       price: sub.price,
-      start_date: sub.next_payment, // Показываем дату следующего списания как "дату начала"
+      start_date: sub.next_payment,
       frequency: sub.frequency,
       category: sub.category
     });
@@ -90,16 +118,15 @@ export default function App() {
   };
 
   const saveEdit = async () => {
-    // Автоматически считаем следующее списание
     const next_payment = calculateNextPayment(editForm.start_date, editForm.frequency);
-    
+    const headers = await getAuthHeaders();
     await fetch(`${API}/subscriptions/${editingId}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         name: editForm.name,
         price: editForm.price,
-        next_payment: next_payment,
+        next_payment,
         frequency: editForm.frequency,
         category: editForm.category
       })
@@ -110,12 +137,10 @@ export default function App() {
 
   const exportToExcel = () => {
     if (subs.length === 0) return;
-
     const categoryNames = {
       streaming: 'Стриминг', music: 'Музыка', software: 'Софт',
       ai: 'ИИ', cloud: 'Облако', food: 'Еда', other: 'Другое'
     };
-
     const data = subs.map(sub => ({
       'Название': sub.name,
       'Категория': categoryNames[sub.category] || 'Другое',
@@ -123,22 +148,36 @@ export default function App() {
       'Цена, ₽': sub.price,
       'Следующее списание': sub.next_payment
     }));
-
     const ws = XLSX.utils.json_to_sheet(data);
     ws['!cols'] = [{ wch: 20 }, { wch: 15 }, { wch: 15 }, { wch: 12 }, { wch: 20 }];
-
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Подписки');
-
-    const fileName = `SubZero_отчёт_${new Date().toISOString().split('T')[0]}.xlsx`;
-    XLSX.writeFile(wb, fileName);
+    XLSX.writeFile(wb, `SubZero_отчёт_${new Date().toISOString().split('T')[0]}.xlsx`);
   };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    setUser(null);
+    setSubs([]);
+    setStats({ monthly: 0, yearly: 0, count: 0 });
+  };
+
+  if (!user) return <Login onLogin={setUser} />;
 
   return (
     <div className="min-h-screen p-3 sm:p-6 max-w-5xl mx-auto overflow-x-hidden">
-      <header className="mb-6 sm:mb-8">
-        <h1 className="text-3xl sm:text-4xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">SubZero</h1>
-        <p className="text-slate-400 mt-2 text-sm sm:text-base">Ноль рублей на забытые подписки</p>
+      <header className="mb-6 sm:mb-8 flex justify-between items-start">
+        <div>
+          <h1 className="text-3xl sm:text-4xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">SubZero</h1>
+          <p className="text-slate-400 mt-2 text-sm sm:text-base">Ноль рублей на забытые подписки</p>
+          <p className="text-slate-500 text-xs mt-1">{user.email}</p>
+        </div>
+        <button
+          onClick={handleLogout}
+          className="text-slate-400 hover:text-white text-sm px-3 py-1 rounded border border-slate-700 hover:border-slate-500 transition"
+        >
+          Выйти
+        </button>
       </header>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-6 sm:mb-8">
@@ -233,7 +272,7 @@ export default function App() {
                       </select>
                     </div>
                     <div className="text-xs text-slate-400 mb-3">
-                      💡 Следующее списание будет рассчитано автоматически: <strong>
+                      💡 Следующее списание: <strong>
                         {editForm.start_date ? calculateNextPayment(editForm.start_date, editForm.frequency) : '—'}
                       </strong>
                     </div>
