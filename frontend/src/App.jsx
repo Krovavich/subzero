@@ -5,6 +5,7 @@ import * as XLSX from 'xlsx';
 
 const API = 'https://subzero-production-e39e3fe3.up.railway.app/api';
 
+// Рассчитывает следующее списание: дата + 1 месяц или + 1 год
 function calculateNextPayment(startDate, frequency) {
   const date = new Date(startDate);
   if (frequency === 'monthly') {
@@ -23,7 +24,7 @@ export default function App() {
   });
   const [editingId, setEditingId] = useState(null);
   const [editForm, setEditForm] = useState({
-    name: '', price: '', next_payment: '', frequency: 'monthly', category: 'other'
+    name: '', price: '', start_date: '', frequency: 'monthly', category: 'other'
   });
 
   const categories = {
@@ -77,7 +78,7 @@ export default function App() {
     setEditForm({
       name: sub.name,
       price: sub.price,
-      next_payment: sub.next_payment,
+      start_date: sub.next_payment, // Показываем дату следующего списания как "дату начала"
       frequency: sub.frequency,
       category: sub.category
     });
@@ -85,14 +86,23 @@ export default function App() {
 
   const cancelEdit = () => {
     setEditingId(null);
-    setEditForm({ name: '', price: '', next_payment: '', frequency: 'monthly', category: 'other' });
+    setEditForm({ name: '', price: '', start_date: '', frequency: 'monthly', category: 'other' });
   };
 
   const saveEdit = async () => {
+    // Автоматически считаем следующее списание
+    const next_payment = calculateNextPayment(editForm.start_date, editForm.frequency);
+    
     await fetch(`${API}/subscriptions/${editingId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(editForm)
+      body: JSON.stringify({
+        name: editForm.name,
+        price: editForm.price,
+        next_payment: next_payment,
+        frequency: editForm.frequency,
+        category: editForm.category
+      })
     });
     cancelEdit();
     loadData();
@@ -205,8 +215,8 @@ export default function App() {
                       <input type="number" step="0.01" value={editForm.price}
                         onChange={(e) => setEditForm({ ...editForm, price: parseFloat(e.target.value) })}
                         className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm" placeholder="Цена" />
-                      <input type="date" value={editForm.next_payment}
-                        onChange={(e) => setEditForm({ ...editForm, next_payment: e.target.value })}
+                      <input type="date" value={editForm.start_date}
+                        onChange={(e) => setEditForm({ ...editForm, start_date: e.target.value })}
                         className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm" />
                       <select value={editForm.frequency}
                         onChange={(e) => setEditForm({ ...editForm, frequency: e.target.value })}
@@ -221,6 +231,11 @@ export default function App() {
                           <option key={k} value={k}>{v}</option>
                         ))}
                       </select>
+                    </div>
+                    <div className="text-xs text-slate-400 mb-3">
+                      💡 Следующее списание будет рассчитано автоматически: <strong>
+                        {editForm.start_date ? calculateNextPayment(editForm.start_date, editForm.frequency) : '—'}
+                      </strong>
                     </div>
                     <div className="flex gap-2">
                       <button onClick={saveEdit}
