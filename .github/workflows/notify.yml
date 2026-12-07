@@ -1,10 +1,7 @@
 name: Daily Subscription Notifications
 
 on:
-  # Ручной запуск из GitHub UI
   workflow_dispatch:
-  
-  # Автоматический запуск каждый день в 6:00 UTC (9:00 по Москве)
   schedule:
     - cron: '0 6 * * *'
 
