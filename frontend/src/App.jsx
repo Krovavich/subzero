@@ -21,6 +21,7 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [subs, setSubs] = useState([]);
   const [stats, setStats] = useState({ monthly: 0, yearly: 0, count: 0 });
+  const [monthlyComparison, setMonthlyComparison] = useState(null);
   const [form, setForm] = useState({
     name: '', price: '', start_date: '', frequency: 'monthly', category: 'other'
   });
@@ -32,7 +33,7 @@ export default function App() {
   // Поиск и фильтры
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState('all');
-  const [sortBy, setSortBy] = useState('date'); // date, price, name
+  const [sortBy, setSortBy] = useState('date');
 
   const categories = {
     streaming: '🎬 Стриминг', music: '🎵 Музыка', software: '💻 Софт',
@@ -74,6 +75,9 @@ export default function App() {
       const resStats = await fetch(`${API}/stats`, { headers });
       const dataStats = await resStats.json();
       setStats(dataStats);
+      const resComparison = await fetch(`${API}/monthly-comparison`, { headers });
+      const dataComparison = await resComparison.json();
+      setMonthlyComparison(dataComparison);
     } catch (err) {
       console.error('Ошибка загрузки:', err);
     }
@@ -165,26 +169,22 @@ export default function App() {
     setUser(null);
     setSubs([]);
     setStats({ monthly: 0, yearly: 0, count: 0 });
+    setMonthlyComparison(null);
   };
 
   // Фильтрация и сортировка
   const filteredSubs = useMemo(() => {
     let result = [...subs];
 
-    // Поиск по названию
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
-      result = result.filter(sub => 
-        sub.name.toLowerCase().includes(query)
-      );
+      result = result.filter(sub => sub.name.toLowerCase().includes(query));
     }
 
-    // Фильтр по категории
     if (filterCategory !== 'all') {
       result = result.filter(sub => sub.category === filterCategory);
     }
 
-    // Сортировка
     if (sortBy === 'price') {
       result.sort((a, b) => b.price - a.price);
     } else if (sortBy === 'name') {
@@ -228,6 +228,58 @@ export default function App() {
           <div className="text-2xl sm:text-3xl font-bold text-white mt-2">{stats.count}</div>
         </div>
       </div>
+
+      {/* Сравнение с прошлым месяцем */}
+      {monthlyComparison && (
+        <div className={`rounded-xl p-4 sm:p-6 border mb-6 sm:mb-8 ${
+          monthlyComparison.change_percent > 0 
+            ? 'bg-red-900/20 border-red-700' 
+            : monthlyComparison.change_percent < 0 
+              ? 'bg-green-900/20 border-green-700'
+              : 'bg-slate-800 border-slate-700'
+        }`}>
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div>
+              <div className="text-slate-400 text-xs sm:text-sm">Сравнение с прошлым месяцем</div>
+              <div className="flex items-baseline gap-2 mt-2">
+                <span className="text-lg sm:text-xl font-bold text-white">
+                  {monthlyComparison.last_month} ₽
+                </span>
+                <span className="text-slate-400 text-sm">→</span>
+                <span className="text-lg sm:text-xl font-bold text-white">
+                  {monthlyComparison.current_month} ₽
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {monthlyComparison.change_percent > 0 ? (
+                <>
+                  <span className="text-red-400 text-2xl">↑</span>
+                  <span className="text-red-400 font-bold text-lg">
+                    +{monthlyComparison.change_percent}%
+                  </span>
+                </>
+              ) : monthlyComparison.change_percent < 0 ? (
+                <>
+                  <span className="text-green-400 text-2xl">↓</span>
+                  <span className="text-green-400 font-bold text-lg">
+                    {monthlyComparison.change_percent}%
+                  </span>
+                </>
+              ) : (
+                <span className="text-slate-400 font-bold text-lg">Без изменений</span>
+              )}
+            </div>
+          </div>
+          <div className="text-xs text-slate-400 mt-2">
+            {monthlyComparison.change_amount > 0 
+              ? `Расходы выросли на ${monthlyComparison.change_amount} ₽`
+              : monthlyComparison.change_amount < 0
+                ? `Расходы снизились на ${Math.abs(monthlyComparison.change_amount)} ₽`
+                : 'Расходы не изменились'}
+          </div>
+        </div>
+      )}
 
       <SubscriptionChart subscriptions={subs} />
 
