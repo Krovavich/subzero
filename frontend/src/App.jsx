@@ -1,28 +1,401 @@
-name: Daily Subscription Notifications
+import { useState, useEffect, useMemo } from 'react';
+import SubscriptionChart from './SubscriptionChart';
+import { getServiceIcon } from './serviceIcons';
+import { supabase } from './supabaseClient';
+import Login from './Login';
+import * as XLSX from 'xlsx';
 
-on:
-  workflow_dispatch:
-  schedule:
-    - cron: '0 6 * * *'
+const API = 'https://subzero-production-e39e3fe3.up.railway.app/api';
 
-jobs:
-  notify:
-    runs-on: ubuntu-latest
-    
-    steps:
-      - name: Send notifications
-        run: |
-          echo "🔔 Проверяем подписки..."
-          RESPONSE=$(curl -s -w "\n%{http_code}" https://subzero-production-e39e3fe3.up.railway.app/check_notifications)
-          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
-          BODY=$(echo "$RESPONSE" | head -n1)
-          
-          echo "Response: $BODY"
-          echo "HTTP Code: $HTTP_CODE"
-          
-          if [ "$HTTP_CODE" != "200" ]; then
-            echo "❌ Error: HTTP $HTTP_CODE"
-            exit 1
-          fi
-          
-          echo "✅ Уведомления отправлены!"
+function calculateNextPayment(startDate, frequency) {
+  const date = new Date(startDate);
+  if (frequency === 'monthly') {
+    date.setMonth(date.getMonth() + 1);
+  } else if (frequency === 'yearly') {
+    date.setFullYear(date.getFullYear() + 1);
+  }
+  return date.toISOString().split('T')[0];
+}
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [subs, setSubs] = useState([]);
+  const [stats, setStats] = useState({ monthly: 0, yearly: 0, count: 0 });
+  const [form, setForm] = useState({
+    name: '', price: '', start_date: '', frequency: 'monthly', category: 'other'
+  });
+  const [editingId, setEditingId] = useState(null);
+  const [editForm, setEditForm] = useState({
+    name: '', price: '', start_date: '', frequency: 'monthly', category: 'other'
+  });
+
+  // Поиск и фильтры
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterCategory, setFilterCategory] = useState('all');
+  const [sortBy, setSortBy] = useState('date'); // date, price, name
+
+  const categories = {
+    streaming: '🎬 Стриминг', music: '🎵 Музыка', software: '💻 Софт',
+    ai: '🤖 ИИ', cloud: '☁️ Облако', food: '🍔 Еда', other: '📦 Другое'
+  };
+
+  useEffect(() => {
+    const checkUser = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user) setUser(session.user);
+    };
+    checkUser();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (user) loadData();
+  }, [user]);
+
+  const getAuthHeaders = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    return {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${session?.access_token}`
+    };
+  };
+
+  const loadData = async () => {
+    try {
+      const headers = await getAuthHeaders();
+      const resSubs = await fetch(`${API}/subscriptions`, { headers });
+      const dataSubs = await resSubs.json();
+      setSubs(Array.isArray(dataSubs) ? dataSubs : []);
+      const resStats = await fetch(`${API}/stats`, { headers });
+      const dataStats = await resStats.json();
+      setStats(dataStats);
+    } catch (err) {
+      console.error('Ошибка загрузки:', err);
+    }
+  };
+
+  const addSub = async (e) => {
+    e.preventDefault();
+    if (!form.name || !form.price || !form.start_date) return;
+    const next_payment = calculateNextPayment(form.start_date, form.frequency);
+    const headers = await getAuthHeaders();
+
+    await fetch(`${API}/subscriptions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: form.name,
+        price: parseFloat(form.price),
+        next_payment,
+        frequency: form.frequency,
+        category: form.category
+      })
+    });
+    setForm({ name: '', price: '', start_date: '', frequency: 'monthly', category: 'other' });
+    loadData();
+  };
+
+  const deleteSub = async (id) => {
+    const headers = await getAuthHeaders();
+    await fetch(`${API}/subscriptions/${id}`, { method: 'DELETE', headers });
+    loadData();
+  };
+
+  const startEdit = (sub) => {
+    setEditingId(sub.id);
+    setEditForm({
+      name: sub.name,
+      price: sub.price,
+      start_date: sub.next_payment,
+      frequency: sub.frequency,
+      category: sub.category
+    });
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditForm({ name: '', price: '', start_date: '', frequency: 'monthly', category: 'other' });
+  };
+
+  const saveEdit = async () => {
+    const next_payment = calculateNextPayment(editForm.start_date, editForm.frequency);
+    const headers = await getAuthHeaders();
+    await fetch(`${API}/subscriptions/${editingId}`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({
+        name: editForm.name,
+        price: editForm.price,
+        next_payment,
+        frequency: editForm.frequency,
+        category: editForm.category
+      })
+    });
+    cancelEdit();
+    loadData();
+  };
+
+  const exportToExcel = () => {
+    if (filteredSubs.length === 0) return;
+    const categoryNames = {
+      streaming: 'Стриминг', music: 'Музыка', software: 'Софт',
+      ai: 'ИИ', cloud: 'Облако', food: 'Еда', other: 'Другое'
+    };
+    const data = filteredSubs.map(sub => ({
+      'Название': sub.name,
+      'Категория': categoryNames[sub.category] || 'Другое',
+      'Частота': sub.frequency === 'monthly' ? 'Ежемесячно' : 'Ежегодно',
+      'Цена, ₽': sub.price,
+      'Следующее списание': sub.next_payment
+    }));
+    const ws = XLSX.utils.json_to_sheet(data);
+    ws['!cols'] = [{ wch: 20 }, { wch: 15 }, { wch: 15 }, { wch: 12 }, { wch: 20 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Подписки');
+    XLSX.writeFile(wb, `SubZero_отчёт_${new Date().toISOString().split('T')[0]}.xlsx`);
+  };
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    setUser(null);
+    setSubs([]);
+    setStats({ monthly: 0, yearly: 0, count: 0 });
+  };
+
+  // Фильтрация и сортировка
+  const filteredSubs = useMemo(() => {
+    let result = [...subs];
+
+    // Поиск по названию
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      result = result.filter(sub => 
+        sub.name.toLowerCase().includes(query)
+      );
+    }
+
+    // Фильтр по категории
+    if (filterCategory !== 'all') {
+      result = result.filter(sub => sub.category === filterCategory);
+    }
+
+    // Сортировка
+    if (sortBy === 'price') {
+      result.sort((a, b) => b.price - a.price);
+    } else if (sortBy === 'name') {
+      result.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    } else {
+      result.sort((a, b) => new Date(b.next_payment) - new Date(a.next_payment));
+    }
+
+    return result;
+  }, [subs, searchQuery, filterCategory, sortBy]);
+
+  if (!user) return <Login onLogin={setUser} />;
+
+  return (
+    <div className="min-h-screen p-3 sm:p-6 max-w-5xl mx-auto overflow-x-hidden">
+      <header className="mb-6 sm:mb-8 flex justify-between items-start">
+        <div>
+          <h1 className="text-3xl sm:text-4xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">SubZero</h1>
+          <p className="text-slate-400 mt-2 text-sm sm:text-base">Ноль рублей на забытые подписки</p>
+          <p className="text-slate-500 text-xs mt-1">{user.email}</p>
+        </div>
+        <button
+          onClick={handleLogout}
+          className="text-slate-400 hover:text-white text-sm px-3 py-1 rounded border border-slate-700 hover:border-slate-500 transition"
+        >
+          Выйти
+        </button>
+      </header>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-6 sm:mb-8">
+        <div className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700">
+          <div className="text-slate-400 text-xs sm:text-sm">В месяц</div>
+          <div className="text-2xl sm:text-3xl font-bold text-white mt-2">{stats.monthly} ₽</div>
+        </div>
+        <div className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700">
+          <div className="text-slate-400 text-xs sm:text-sm">В год</div>
+          <div className="text-2xl sm:text-3xl font-bold text-white mt-2">{stats.yearly} ₽</div>
+        </div>
+        <div className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700">
+          <div className="text-slate-400 text-xs sm:text-sm">Активных подписок</div>
+          <div className="text-2xl sm:text-3xl font-bold text-white mt-2">{stats.count}</div>
+        </div>
+      </div>
+
+      <SubscriptionChart subscriptions={subs} />
+
+      <form onSubmit={addSub} className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700 mb-6 sm:mb-8">
+        <h2 className="text-lg sm:text-xl font-semibold mb-4">➕ Добавить подписку</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+          <input type="text" placeholder="Название (например, Netflix)" value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            className="bg-slate-900 border border-slate-700 rounded-lg px-3 sm:px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm sm:text-base" />
+          <input type="number" step="0.01" placeholder="Цена в ₽" value={form.price}
+            onChange={(e) => setForm({ ...form, price: e.target.value })}
+            className="bg-slate-900 border border-slate-700 rounded-lg px-3 sm:px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm sm:text-base" />
+          <input type="date" value={form.start_date}
+            onChange={(e) => setForm({ ...form, start_date: e.target.value })}
+            className="bg-slate-900 border border-slate-700 rounded-lg px-3 sm:px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm sm:text-base" />
+          <select value={form.frequency} onChange={(e) => setForm({ ...form, frequency: e.target.value })}
+            className="bg-slate-900 border border-slate-700 rounded-lg px-3 sm:px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm sm:text-base">
+            <option value="monthly">Ежемесячно</option>
+            <option value="yearly">Ежегодно</option>
+          </select>
+          <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}
+            className="bg-slate-900 border border-slate-700 rounded-lg px-3 sm:px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm sm:text-base sm:col-span-2">
+            {Object.entries(categories).map(([k, v]) => (<option key={k} value={k}>{v}</option>))}
+          </select>
+        </div>
+        <button type="submit" className="mt-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-2 rounded-lg transition text-sm sm:text-base">Добавить</button>
+      </form>
+
+      <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 sm:p-6 border-b border-slate-700 gap-3">
+          <h2 className="text-lg sm:text-xl font-semibold">📋 Мои подписки</h2>
+          <button
+            onClick={exportToExcel}
+            disabled={filteredSubs.length === 0}
+            className="bg-green-600 hover:bg-green-700 disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 rounded-lg transition flex items-center gap-2 w-full sm:w-auto justify-center"
+          >
+            <svg viewBox="0 0 24 24" className="w-4 h-4" fill="currentColor">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
+            </svg>
+            Скачать Excel
+          </button>
+        </div>
+
+        {/* Поиск и фильтры */}
+        <div className="p-4 border-b border-slate-700 bg-slate-900/30">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <input
+              type="text"
+              placeholder="🔍 Поиск по названию..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 text-white text-sm"
+            />
+            <select
+              value={filterCategory}
+              onChange={(e) => setFilterCategory(e.target.value)}
+              className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 text-white text-sm"
+            >
+              <option value="all">Все категории</option>
+              {Object.entries(categories).map(([k, v]) => (
+                <option key={k} value={k}>{v}</option>
+              ))}
+            </select>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 text-white text-sm"
+            >
+              <option value="date">По дате списания</option>
+              <option value="price">По цене (дорогие сначала)</option>
+              <option value="name">По названию (А-Я)</option>
+            </select>
+          </div>
+          {(searchQuery || filterCategory !== 'all') && (
+            <div className="mt-2 text-xs text-slate-400">
+              Найдено: {filteredSubs.length} из {subs.length}
+              <button
+                onClick={() => { setSearchQuery(''); setFilterCategory('all'); }}
+                className="ml-2 text-blue-400 hover:text-blue-300"
+              >
+                Сбросить фильтры
+              </button>
+            </div>
+          )}
+        </div>
+
+        {filteredSubs.length === 0 ? (
+          <div className="p-6 text-slate-400 text-center text-sm sm:text-base">
+            {subs.length === 0 
+              ? 'Пока нет подписок. Добавьте первую!' 
+              : 'Ничего не найдено по выбранным фильтрам'}
+          </div>
+        ) : (
+          <ul className="divide-y divide-slate-700">
+            {filteredSubs.map(sub => {
+              const iconData = getServiceIcon(sub.name.toLowerCase()) || getServiceIcon(sub.category);
+
+              if (editingId === sub.id) {
+                return (
+                  <li key={sub.id} className="p-3 sm:p-4 bg-slate-900/50">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3 mb-3">
+                      <input type="text" value={editForm.name}
+                        onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm" placeholder="Название" />
+                      <input type="number" step="0.01" value={editForm.price}
+                        onChange={(e) => setEditForm({ ...editForm, price: parseFloat(e.target.value) })}
+                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm" placeholder="Цена" />
+                      <input type="date" value={editForm.start_date}
+                        onChange={(e) => setEditForm({ ...editForm, start_date: e.target.value })}
+                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm" />
+                      <select value={editForm.frequency}
+                        onChange={(e) => setEditForm({ ...editForm, frequency: e.target.value })}
+                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm">
+                        <option value="monthly">Ежемесячно</option>
+                        <option value="yearly">Ежегодно</option>
+                      </select>
+                      <select value={editForm.category}
+                        onChange={(e) => setEditForm({ ...editForm, category: e.target.value })}
+                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm sm:col-span-2">
+                        {Object.entries(categories).map(([k, v]) => (
+                          <option key={k} value={k}>{v}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="text-xs text-slate-400 mb-3">
+                      💡 Следующее списание: <strong>
+                        {editForm.start_date ? calculateNextPayment(editForm.start_date, editForm.frequency) : '—'}
+                      </strong>
+                    </div>
+                    <div className="flex gap-2">
+                      <button onClick={saveEdit}
+                        className="bg-green-600 hover:bg-green-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex-1">💾 Сохранить</button>
+                      <button onClick={cancelEdit}
+                        className="bg-slate-600 hover:bg-slate-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex-1">❌ Отмена</button>
+                    </div>
+                  </li>
+                );
+              }
+
+              return (
+                <li key={sub.id} className="p-3 sm:p-4 hover:bg-slate-700/50 transition">
+                  <div className="flex items-start gap-3">
+                    <div className="flex-shrink-0 w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center bg-slate-900 rounded-lg">
+                      {iconData.icon}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="font-semibold text-white text-sm sm:text-base truncate">{sub.name}</div>
+                      <div className="text-xs sm:text-sm text-slate-400 mt-1">
+                        {iconData.name} · {sub.frequency === 'monthly' ? 'ежемесячно' : 'ежегодно'}
+                      </div>
+                      <div className="text-xs text-slate-500 mt-1 whitespace-nowrap">Следующее списание: {sub.next_payment}</div>
+                    </div>
+                    <div className="flex-shrink-0 text-right">
+                      <div className="text-lg sm:text-xl font-bold text-white whitespace-nowrap">{sub.price} ₽</div>
+                      <div className="flex gap-1 sm:gap-2 mt-2 justify-end">
+                        <button onClick={() => startEdit(sub)}
+                          className="text-blue-400 hover:text-blue-300 text-xs sm:text-sm font-medium px-2 sm:px-3 py-1 rounded hover:bg-blue-400/10 transition">✏️</button>
+                        <button onClick={() => deleteSub(sub.id)}
+                          className="text-red-400 hover:text-red-300 text-xs sm:text-sm font-medium px-2 sm:px-3 py-1 rounded hover:bg-red-400/10 transition">🗑️</button>
+                      </div>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
