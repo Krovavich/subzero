@@ -24,7 +24,6 @@ def get_db_connection():
     return psycopg2.connect(os.environ.get('DATABASE_URL'))
 
 async def get_current_user(authorization: str = Header(None)):
-    """Проверяем токен через Supabase REST API"""
     if not authorization or not authorization.startswith('Bearer '):
         raise HTTPException(status_code=401, detail="No token")
     
@@ -126,6 +125,50 @@ def get_stats(user: dict = Depends(get_current_user)):
         "count": len(rows)
     }
 
+@app.get("/api/monthly-comparison")
+def get_monthly_comparison(user: dict = Depends(get_current_user)):
+    conn = get_db_connection()
+    cursor = conn.cursor(cursor_factory=RealDictCursor)
+    cursor.execute(
+        "SELECT price, frequency, created_at FROM subscriptions WHERE user_id = %s",
+        (user["user_id"],)
+    )
+    rows = cursor.fetchall()
+    conn.close()
+    
+    now = datetime.now()
+    current_month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    last_month_start = (current_month_start - timedelta(days=1)).replace(day=1)
+    
+    current_month_total = 0
+    last_month_total = 0
+    
+    for row in rows:
+        price = row['price']
+        frequency = row['frequency']
+        created_at = row['created_at']
+        monthly_cost = price if frequency == 'monthly' else price / 12
+        
+        if created_at and created_at >= last_month_start:
+            last_month_total += monthly_cost
+        if created_at and created_at >= current_month_start:
+            current_month_total += monthly_cost
+        elif created_at and created_at < current_month_start:
+            current_month_total += monthly_cost
+            last_month_total += monthly_cost
+    
+    if last_month_total > 0:
+        change_percent = ((current_month_total - last_month_total) / last_month_total) * 100
+    else:
+        change_percent = 0 if current_month_total == 0 else 100
+    
+    return {
+        "current_month": round(current_month_total, 2),
+        "last_month": round(last_month_total, 2),
+        "change_percent": round(change_percent, 1),
+        "change_amount": round(current_month_total - last_month_total, 2)
+    }
+
 @app.get("/check_notifications")
 async def check_notifications():
     tomorrow = (datetime.now() + timedelta(days=1)).strftime('%Y-%m-%d')
@@ -139,53 +182,3 @@ async def check_notifications():
         if await send_notification(sub['name'], sub['price'], sub['next_payment']):
             sent += 1
     return {"message": f"Отправлено {sent} уведомлений"}
-    @app.get("/api/monthly-comparison")
-def get_monthly_comparison(user: dict = Depends(get_current_user)):
-    conn = get_db_connection()
-    cursor = conn.cursor(cursor_factory=RealDictCursor)
-    
-    # Получаем все подписки пользователя с датой создания
-    cursor.execute(
-        "SELECT price, frequency, created_at FROM subscriptions WHERE user_id = %s",
-        (user["user_id"],)
-    )
-    rows = cursor.fetchall()
-    conn.close()
-    
-    now = datetime.now()
-    current_month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    
-    # Прошлый месяц
-    last_month_end = current_month_start
-    last_month_start = (current_month_start - timedelta(days=1)).replace(day=1)
-    
-    current_month_total = 0
-    last_month_total = 0
-    
-    for row in rows:
-        price = row['price']
-        frequency = row['frequency']
-        created_at = row['created_at']
-        
-        # Если подписка создана в текущем месяце — считаем только для текущего
-        if created_at >= current_month_start:
-            monthly_cost = price if frequency == 'monthly' else price / 12
-            current_month_total += monthly_cost
-        else:
-            # Подписка была и в прошлом, и в текущем месяце
-            monthly_cost = price if frequency == 'monthly' else price / 12
-            current_month_total += monthly_cost
-            last_month_total += monthly_cost
-    
-    # Вычисляем процент изменения
-    if last_month_total > 0:
-        change_percent = ((current_month_total - last_month_total) / last_month_total) * 100
-    else:
-        change_percent = 0 if current_month_total == 0 else 100
-    
-    return {
-        "current_month": round(current_month_total, 2),
-        "last_month": round(last_month_total, 2),
-        "change_percent": round(change_percent, 1),
-        "change_amount": round(current_month_total - last_month_total, 2)
-    }
