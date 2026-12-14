@@ -202,16 +202,74 @@ def get_monthly_comparison(user: dict = Depends(get_current_user)):
         }
 
 
+@app.get("/api/profile")
+def get_profile(user: dict = Depends(get_current_user)):
+    conn = get_db_connection()
+    cursor = conn.cursor(cursor_factory=RealDictCursor)
+    cursor.execute(
+        "SELECT email, telegram_chat_id FROM profiles WHERE id = %s",
+        (user["user_id"],)
+    )
+    profile = cursor.fetchone()
+    conn.close()
+    if not profile:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    return profile
+
+
+@app.put("/api/profile")
+def update_profile(sub: dict, user: dict = Depends(get_current_user)):
+    conn = get_db_connection()
+    cursor = conn.cursor(cursor_factory=RealDictCursor)
+    cursor.execute(
+        "UPDATE profiles SET telegram_chat_id = %s WHERE id = %s RETURNING *",
+        (sub.get('telegram_chat_id'), user["user_id"])
+    )
+    updated = cursor.fetchone()
+    conn.commit()
+    conn.close()
+    if not updated:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    return updated
+
+
 @app.get("/check_notifications")
 async def check_notifications():
     tomorrow = (datetime.now() + timedelta(days=1)).strftime('%Y-%m-%d')
     conn = get_db_connection()
     cursor = conn.cursor(cursor_factory=RealDictCursor)
-    cursor.execute("SELECT * FROM subscriptions WHERE next_payment = %s", (tomorrow,))
+    
+    # Получаем все подписки на завтра с данными пользователя
+    cursor.execute("""
+        SELECT s.name, s.price, s.next_payment, p.telegram_chat_id, p.email
+        FROM subscriptions s
+        JOIN profiles p ON s.user_id = p.id
+        WHERE s.next_payment = %s AND p.telegram_chat_id IS NOT NULL
+    """, (tomorrow,))
     subscriptions = cursor.fetchall()
     conn.close()
+    
     sent = 0
+    failed = 0
+    
     for sub in subscriptions:
-        if await send_notification(sub['name'], sub['price'], sub['next_payment']):
-            sent += 1
-    return {"message": f"Отправлено {sent} уведомлений"}
+        chat_id = sub['telegram_chat_id']
+        message = f"⏰ Напоминание о подписке\n\n📌 {sub['name']}\n💰 {sub['price']} ₽\n📅 Списание: {sub['next_payment']}"
+        
+        url = f"https://api.telegram.org/bot{os.environ.get('TELEGRAM_BOT_TOKEN')}/sendMessage"
+        data = {
+            "chat_id": chat_id,
+            "text": message
+        }
+        
+        try:
+            async with httpx.AsyncClient() as client:
+                response = await client.post(url, json=data)
+                if response.status_code == 200:
+                    sent += 1
+                else:
+                    failed += 1
+        except Exception:
+            failed += 1
+    
+    return {"message": f"Отправлено: {sent}, Ошибок: {failed}"}

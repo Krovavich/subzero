@@ -22,6 +22,10 @@ export default function App() {
   const [subs, setSubs] = useState([]);
   const [stats, setStats] = useState({ monthly: 0, yearly: 0, count: 0 });
   const [monthlyComparison, setMonthlyComparison] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [telegramChatId, setTelegramChatId] = useState('');
+  const [telegramSaved, setTelegramSaved] = useState(false);
   const [form, setForm] = useState({
     name: '', price: '', start_date: '', frequency: 'monthly', category: 'other'
   });
@@ -30,7 +34,6 @@ export default function App() {
     name: '', price: '', start_date: '', frequency: 'monthly', category: 'other'
   });
 
-  // Поиск и фильтры
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState('all');
   const [sortBy, setSortBy] = useState('date');
@@ -55,7 +58,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (user) loadData();
+    if (user) {
+      loadData();
+      loadProfile();
+    }
   }, [user]);
 
   const getAuthHeaders = async () => {
@@ -80,6 +86,33 @@ export default function App() {
       setMonthlyComparison(dataComparison);
     } catch (err) {
       console.error('Ошибка загрузки:', err);
+    }
+  };
+
+  const loadProfile = async () => {
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(`${API}/profile`, { headers });
+      const data = await res.json();
+      setProfile(data);
+      setTelegramChatId(data.telegram_chat_id || '');
+    } catch (err) {
+      console.error('Ошибка загрузки профиля:', err);
+    }
+  };
+
+  const saveTelegram = async () => {
+    try {
+      const headers = await getAuthHeaders();
+      await fetch(`${API}/profile`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({ telegram_chat_id: telegramChatId })
+      });
+      setTelegramSaved(true);
+      setTimeout(() => setTelegramSaved(false), 3000);
+    } catch (err) {
+      console.error('Ошибка сохранения:', err);
     }
   };
 
@@ -170,9 +203,9 @@ export default function App() {
     setSubs([]);
     setStats({ monthly: 0, yearly: 0, count: 0 });
     setMonthlyComparison(null);
+    setProfile(null);
   };
 
-  // Фильтрация и сортировка
   const filteredSubs = useMemo(() => {
     let result = [...subs];
 
@@ -206,13 +239,51 @@ export default function App() {
           <p className="text-slate-400 mt-2 text-sm sm:text-base">Ноль рублей на забытые подписки</p>
           <p className="text-slate-500 text-xs mt-1">{user.email}</p>
         </div>
-        <button
-          onClick={handleLogout}
-          className="text-slate-400 hover:text-white text-sm px-3 py-1 rounded border border-slate-700 hover:border-slate-500 transition"
-        >
-          Выйти
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={() => setShowSettings(!showSettings)}
+            className="text-slate-400 hover:text-white text-sm px-3 py-1 rounded border border-slate-700 hover:border-slate-500 transition"
+          >
+            ⚙️ Настройки
+          </button>
+          <button
+            onClick={handleLogout}
+            className="text-slate-400 hover:text-white text-sm px-3 py-1 rounded border border-slate-700 hover:border-slate-500 transition"
+          >
+            Выйти
+          </button>
+        </div>
       </header>
+
+      {/* Настройки Telegram */}
+      {showSettings && (
+        <div className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700 mb-6">
+          <h2 className="text-lg font-semibold mb-3">🔔 Настройки уведомлений</h2>
+          <div className="space-y-3">
+            <div>
+              <label className="text-sm text-slate-400 block mb-1">
+                Telegram Chat ID (для получения уведомлений)
+              </label>
+              <input
+                type="text"
+                value={telegramChatId}
+                onChange={(e) => setTelegramChatId(e.target.value)}
+                placeholder="Введите ваш Chat ID (например: 123456789)"
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm"
+              />
+              <p className="text-xs text-slate-500 mt-1">
+                💡 Как узнать Chat ID: напишите боту <a href="https://t.me/userinfobot" target="_blank" className="text-blue-400 hover:underline">@userinfobot</a> в Telegram
+              </p>
+            </div>
+            <button
+              onClick={saveTelegram}
+              className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition"
+            >
+              {telegramSaved ? '✅ Сохранено!' : '💾 Сохранить'}
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-6 sm:mb-8">
         <div className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700">
@@ -229,7 +300,6 @@ export default function App() {
         </div>
       </div>
 
-      {/* Сравнение с прошлым месяцем */}
       {monthlyComparison && (
         <div className={`rounded-xl p-4 sm:p-6 border mb-6 sm:mb-8 ${
           monthlyComparison.change_percent > 0 
@@ -323,7 +393,6 @@ export default function App() {
           </button>
         </div>
 
-        {/* Поиск и фильтры */}
         <div className="p-4 border-b border-slate-700 bg-slate-900/30">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <input
