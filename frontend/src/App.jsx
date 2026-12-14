@@ -1,9 +1,10 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import SubscriptionChart from './SubscriptionChart';
 import { getServiceIcon } from './serviceIcons';
 import { supabase } from './supabaseClient';
 import Login from './Login';
 import * as XLSX from 'xlsx';
+import html2canvas from 'html2canvas';
 
 const API = 'https://subzero-production-e39e3fe3.up.railway.app/api';
 
@@ -37,6 +38,10 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState('all');
   const [sortBy, setSortBy] = useState('date');
+
+  // Для генерации картинки
+  const shareCardRef = useRef(null);
+  const [isGenerating, setIsGenerating] = useState(false);
 
   const categories = {
     streaming: '🎬 Стриминг', music: '🎵 Музыка', software: '💻 Софт',
@@ -197,6 +202,40 @@ export default function App() {
     XLSX.writeFile(wb, `SubZero_отчёт_${new Date().toISOString().split('T')[0]}.xlsx`);
   };
 
+  // Генерация картинки для соцсетей
+  const generateShareImage = async () => {
+    if (!shareCardRef.current) return;
+    
+    setIsGenerating(true);
+    
+    try {
+      const canvas = await html2canvas(shareCardRef.current, {
+        backgroundColor: '#1e293b',
+        scale: 2,
+        useCORS: true,
+        logging: false
+      });
+      
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `SubZero_мои_подписки_${new Date().toISOString().split('T')[0]}.png`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      }, 'image/png');
+    } catch (err) {
+      console.error('Ошибка генерации картинки:', err);
+      alert('Не удалось создать картинку. Попробуйте ещё раз.');
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
   const handleLogout = async () => {
     await supabase.auth.signOut();
     setUser(null);
@@ -353,6 +392,53 @@ export default function App() {
 
       <SubscriptionChart subscriptions={subs} />
 
+      {/* Кнопка "Поделиться" */}
+      {subs.length > 0 && (
+        <div className="flex justify-end mb-4">
+          <button
+            onClick={generateShareImage}
+            disabled={isGenerating}
+            className="bg-purple-600 hover:bg-purple-700 disabled:bg-slate-700 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2"
+          >
+            {isGenerating ? (
+              <>⏳ Генерация...</>
+            ) : (
+              <>📤 Поделиться в соцсетях</>
+            )}
+          </button>
+        </div>
+      )}
+
+      {/* Скрытая карточка для генерации картинки */}
+      <div ref={shareCardRef} className="fixed left-[-9999px] top-0 w-[600px] bg-slate-900 p-8 rounded-2xl" style={{ fontFamily: 'system-ui, sans-serif' }}>
+        <div className="text-center mb-6">
+          <div className="text-3xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent mb-2">SubZero</div>
+          <div className="text-slate-400 text-sm">Ноль рублей на забытые подписки</div>
+        </div>
+        
+        <div className="bg-slate-800 rounded-xl p-6 mb-6 border border-slate-700">
+          <div className="text-slate-400 text-sm mb-2">Я трачу в месяц на подписки:</div>
+          <div className="text-5xl font-bold text-white">{stats.monthly} ₽</div>
+          <div className="text-slate-400 text-sm mt-2">{stats.count} активных подписок</div>
+        </div>
+
+        <div className="space-y-3 mb-6">
+          {subs.slice(0, 5).map(sub => (
+            <div key={sub.id} className="flex justify-between items-center bg-slate-800/50 rounded-lg p-3">
+              <span className="text-white font-medium">{sub.name}</span>
+              <span className="text-blue-400 font-bold">{sub.price} ₽</span>
+            </div>
+          ))}
+          {subs.length > 5 && (
+            <div className="text-center text-slate-400 text-sm">+ ещё {subs.length - 5} подписок</div>
+          )}
+        </div>
+
+        <div className="text-center text-slate-500 text-xs pt-4 border-t border-slate-700">
+          Посчитано в SubZero • krovavich.github.io/subzero
+        </div>
+      </div>
+
       <form onSubmit={addSub} className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700 mb-6 sm:mb-8">
         <h2 className="text-lg sm:text-xl font-semibold mb-4">➕ Добавить подписку</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -381,16 +467,18 @@ export default function App() {
       <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 sm:p-6 border-b border-slate-700 gap-3">
           <h2 className="text-lg sm:text-xl font-semibold">📋 Мои подписки</h2>
-          <button
-            onClick={exportToExcel}
-            disabled={filteredSubs.length === 0}
-            className="bg-green-600 hover:bg-green-700 disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 rounded-lg transition flex items-center gap-2 w-full sm:w-auto justify-center"
-          >
-            <svg viewBox="0 0 24 24" className="w-4 h-4" fill="currentColor">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
-            </svg>
-            Скачать Excel
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={exportToExcel}
+              disabled={filteredSubs.length === 0}
+              className="bg-green-600 hover:bg-green-700 disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 rounded-lg transition flex items-center gap-2"
+            >
+              <svg viewBox="0 0 24 24" className="w-4 h-4" fill="currentColor">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
+              </svg>
+              Excel
+            </button>
+          </div>
         </div>
 
         <div className="p-4 border-b border-slate-700 bg-slate-900/30">
