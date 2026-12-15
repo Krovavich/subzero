@@ -26,6 +26,7 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
   const [telegramChatId, setTelegramChatId] = useState('');
+  const [monthlyBudget, setMonthlyBudget] = useState('');
   const [telegramSaved, setTelegramSaved] = useState(false);
   const [form, setForm] = useState({
     name: '', price: '', start_date: '', frequency: 'monthly', category: 'other'
@@ -39,7 +40,6 @@ export default function App() {
   const [filterCategory, setFilterCategory] = useState('all');
   const [sortBy, setSortBy] = useState('date');
 
-  // Для генерации картинки
   const shareCardRef = useRef(null);
   const [isGenerating, setIsGenerating] = useState(false);
 
@@ -101,18 +101,22 @@ export default function App() {
       const data = await res.json();
       setProfile(data);
       setTelegramChatId(data.telegram_chat_id || '');
+      setMonthlyBudget(data.monthly_budget ? String(data.monthly_budget) : '');
     } catch (err) {
       console.error('Ошибка загрузки профиля:', err);
     }
   };
 
-  const saveTelegram = async () => {
+  const saveSettings = async () => {
     try {
       const headers = await getAuthHeaders();
       await fetch(`${API}/profile`, {
         method: 'PUT',
         headers,
-        body: JSON.stringify({ telegram_chat_id: telegramChatId })
+        body: JSON.stringify({
+          telegram_chat_id: telegramChatId,
+          monthly_budget: monthlyBudget ? parseFloat(monthlyBudget) : null
+        })
       });
       setTelegramSaved(true);
       setTimeout(() => setTelegramSaved(false), 3000);
@@ -202,7 +206,6 @@ export default function App() {
     XLSX.writeFile(wb, `SubZero_отчёт_${new Date().toISOString().split('T')[0]}.xlsx`);
   };
 
-  // Генерация картинки для соцсетей
   const generateShareImage = async () => {
     if (!shareCardRef.current) return;
     
@@ -268,6 +271,14 @@ export default function App() {
     return result;
   }, [subs, searchQuery, filterCategory, sortBy]);
 
+  // Вычисляем процент бюджета
+  const budgetPercent = monthlyBudget && stats.monthly > 0 
+    ? Math.min((stats.monthly / parseFloat(monthlyBudget)) * 100, 100) 
+    : 0;
+  
+  const isOverBudget = monthlyBudget && stats.monthly > parseFloat(monthlyBudget);
+  const isNearBudget = monthlyBudget && budgetPercent >= 80 && !isOverBudget;
+
   if (!user) return <Login onLogin={setUser} />;
 
   return (
@@ -294,32 +305,89 @@ export default function App() {
         </div>
       </header>
 
-      {/* Настройки Telegram */}
+      {/* Настройки */}
       {showSettings && (
         <div className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700 mb-6">
-          <h2 className="text-lg font-semibold mb-3">🔔 Настройки уведомлений</h2>
-          <div className="space-y-3">
+          <h2 className="text-lg font-semibold mb-4">⚙️ Настройки</h2>
+          
+          <div className="space-y-4">
+            {/* Telegram Chat ID */}
             <div>
               <label className="text-sm text-slate-400 block mb-1">
-                Telegram Chat ID (для получения уведомлений)
+                🔔 Telegram Chat ID (для уведомлений)
               </label>
               <input
                 type="text"
                 value={telegramChatId}
                 onChange={(e) => setTelegramChatId(e.target.value)}
-                placeholder="Введите ваш Chat ID (например: 123456789)"
+                placeholder="Введите ваш Chat ID"
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm"
               />
               <p className="text-xs text-slate-500 mt-1">
-                💡 Как узнать Chat ID: напишите боту <a href="https://t.me/userinfobot" target="_blank" className="text-blue-400 hover:underline">@userinfobot</a> в Telegram
+                💡 Узнайте ID у <a href="https://t.me/userinfobot" target="_blank" className="text-blue-400 hover:underline">@userinfobot</a>
               </p>
             </div>
+
+            {/* Бюджет на месяц */}
+            <div>
+              <label className="text-sm text-slate-400 block mb-1">
+                💰 Бюджет на месяц (₽)
+              </label>
+              <input
+                type="number"
+                value={monthlyBudget}
+                onChange={(e) => setMonthlyBudget(e.target.value)}
+                placeholder="Например: 5000"
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm"
+              />
+              <p className="text-xs text-slate-500 mt-1">
+                Установите лимит расходов на подписки в месяц
+              </p>
+            </div>
+
             <button
-              onClick={saveTelegram}
+              onClick={saveSettings}
               className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-semibold transition"
             >
-              {telegramSaved ? '✅ Сохранено!' : '💾 Сохранить'}
+              {telegramSaved ? '✅ Сохранено!' : '💾 Сохранить настройки'}
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Прогресс-бар бюджета */}
+      {monthlyBudget && parseFloat(monthlyBudget) > 0 && (
+        <div className={`rounded-xl p-4 sm:p-6 border mb-6 sm:mb-8 ${
+          isOverBudget 
+            ? 'bg-red-900/20 border-red-700' 
+            : isNearBudget 
+              ? 'bg-yellow-900/20 border-yellow-700'
+              : 'bg-slate-800 border-slate-700'
+        }`}>
+          <div className="flex justify-between items-center mb-3">
+            <span className="text-sm text-slate-400">Бюджет на месяц</span>
+            <span className={`font-bold ${
+              isOverBudget ? 'text-red-400' : isNearBudget ? 'text-yellow-400' : 'text-green-400'
+            }`}>
+              {stats.monthly} ₽ / {monthlyBudget} ₽
+            </span>
+          </div>
+          
+          <div className="w-full bg-slate-700 rounded-full h-3 mb-2">
+            <div 
+              className={`h-3 rounded-full transition-all duration-500 ${
+                isOverBudget ? 'bg-red-500' : isNearBudget ? 'bg-yellow-500' : 'bg-green-500'
+              }`}
+              style={{ width: `${budgetPercent}%` }}
+            ></div>
+          </div>
+          
+          <div className="text-xs text-slate-400">
+            {isOverBudget 
+              ? `⚠️ Превышен бюджет на ${(stats.monthly - parseFloat(monthlyBudget)).toFixed(0)} ₽!`
+              : isNearBudget
+                ? `⚡ Осталось ${(parseFloat(monthlyBudget) - stats.monthly).toFixed(0)} ₽ до лимита`
+                : `✅ Использовано ${budgetPercent.toFixed(0)}% бюджета`}
           </div>
         </div>
       )}
@@ -392,7 +460,6 @@ export default function App() {
 
       <SubscriptionChart subscriptions={subs} />
 
-      {/* Кнопка "Поделиться" */}
       {subs.length > 0 && (
         <div className="flex justify-end mb-4">
           <button
@@ -400,11 +467,7 @@ export default function App() {
             disabled={isGenerating}
             className="bg-purple-600 hover:bg-purple-700 disabled:bg-slate-700 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2"
           >
-            {isGenerating ? (
-              <>⏳ Генерация...</>
-            ) : (
-              <>📤 Поделиться в соцсетях</>
-            )}
+            {isGenerating ? '⏳ Генерация...' : '📤 Поделиться в соцсетях'}
           </button>
         </div>
       )}

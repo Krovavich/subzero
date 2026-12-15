@@ -207,7 +207,7 @@ def get_profile(user: dict = Depends(get_current_user)):
     conn = get_db_connection()
     cursor = conn.cursor(cursor_factory=RealDictCursor)
     cursor.execute(
-        "SELECT email, telegram_chat_id FROM profiles WHERE id = %s",
+        "SELECT email, telegram_chat_id, monthly_budget FROM profiles WHERE id = %s",
         (user["user_id"],)
     )
     profile = cursor.fetchone()
@@ -222,8 +222,8 @@ def update_profile(sub: dict, user: dict = Depends(get_current_user)):
     conn = get_db_connection()
     cursor = conn.cursor(cursor_factory=RealDictCursor)
     cursor.execute(
-        "UPDATE profiles SET telegram_chat_id = %s WHERE id = %s RETURNING *",
-        (sub.get('telegram_chat_id'), user["user_id"])
+        "UPDATE profiles SET telegram_chat_id = %s, monthly_budget = %s WHERE id = %s RETURNING *",
+        (sub.get('telegram_chat_id'), sub.get('monthly_budget'), user["user_id"])
     )
     updated = cursor.fetchone()
     conn.commit()
@@ -239,7 +239,6 @@ async def check_notifications():
     conn = get_db_connection()
     cursor = conn.cursor(cursor_factory=RealDictCursor)
     
-    # Получаем все подписки на завтра с данными пользователя
     cursor.execute("""
         SELECT s.name, s.price, s.next_payment, p.telegram_chat_id, p.email
         FROM subscriptions s
