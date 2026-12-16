@@ -73,8 +73,16 @@ def create_subscription(sub: dict, user: dict = Depends(get_current_user)):
     conn = get_db_connection()
     cursor = conn.cursor(cursor_factory=RealDictCursor)
     cursor.execute(
-        "INSERT INTO subscriptions (name, price, next_payment, frequency, category, user_id) VALUES (%s, %s, %s, %s, %s, %s) RETURNING *",
-        (sub['name'], sub['price'], sub['next_payment'], sub['frequency'], sub['category'], user["user_id"])
+        "INSERT INTO subscriptions (name, price, next_payment, frequency, category, user_id, custom_icon) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING *",
+        (
+            sub['name'],
+            sub['price'],
+            sub['next_payment'],
+            sub['frequency'],
+            sub['category'],
+            user["user_id"],
+            sub.get('custom_icon')
+        )
     )
     new_sub = cursor.fetchone()
     conn.commit()
@@ -87,8 +95,17 @@ def update_subscription(sub_id: int, sub: dict, user: dict = Depends(get_current
     conn = get_db_connection()
     cursor = conn.cursor(cursor_factory=RealDictCursor)
     cursor.execute(
-        "UPDATE subscriptions SET name=%s, price=%s, next_payment=%s, frequency=%s, category=%s WHERE id=%s AND user_id=%s RETURNING *",
-        (sub['name'], sub['price'], sub['next_payment'], sub['frequency'], sub['category'], sub_id, user["user_id"])
+        "UPDATE subscriptions SET name=%s, price=%s, next_payment=%s, frequency=%s, category=%s, custom_icon=%s WHERE id=%s AND user_id=%s RETURNING *",
+        (
+            sub['name'],
+            sub['price'],
+            sub['next_payment'],
+            sub['frequency'],
+            sub['category'],
+            sub.get('custom_icon'),
+            sub_id,
+            user["user_id"]
+        )
     )
     updated = cursor.fetchone()
     conn.commit()
@@ -238,7 +255,7 @@ async def check_notifications():
     tomorrow = (datetime.now() + timedelta(days=1)).strftime('%Y-%m-%d')
     conn = get_db_connection()
     cursor = conn.cursor(cursor_factory=RealDictCursor)
-    
+
     cursor.execute("""
         SELECT s.name, s.price, s.next_payment, p.telegram_chat_id, p.email
         FROM subscriptions s
@@ -247,20 +264,20 @@ async def check_notifications():
     """, (tomorrow,))
     subscriptions = cursor.fetchall()
     conn.close()
-    
+
     sent = 0
     failed = 0
-    
+
     for sub in subscriptions:
         chat_id = sub['telegram_chat_id']
         message = f"⏰ Напоминание о подписке\n\n📌 {sub['name']}\n💰 {sub['price']} ₽\n📅 Списание: {sub['next_payment']}"
-        
+
         url = f"https://api.telegram.org/bot{os.environ.get('TELEGRAM_BOT_TOKEN')}/sendMessage"
         data = {
             "chat_id": chat_id,
             "text": message
         }
-        
+
         try:
             async with httpx.AsyncClient() as client:
                 response = await client.post(url, json=data)
@@ -270,7 +287,7 @@ async def check_notifications():
                     failed += 1
         except Exception:
             failed += 1
-    
+
     return {"message": f"Отправлено: {sent}, Ошибок: {failed}"}
 
 
@@ -299,14 +316,13 @@ def analyze_subscriptions(user: dict = Depends(get_current_user)):
 
     for cat, items in categories_count.items():
         if len(items) >= 2 and cat in ['streaming', 'music']:
-            # Сортируем по цене (дешевле первый)
             items_sorted = sorted(items, key=lambda x: x['price'])
             keep = items_sorted[0]
             cancel = items_sorted[1:]
-            
+
             savings = sum(s['price'] for s in cancel)
             total_savings += savings
-            
+
             names_to_cancel = ', '.join([s['name'] for s in cancel])
             recommendations.append({
                 'type': 'save',
@@ -320,10 +336,10 @@ def analyze_subscriptions(user: dict = Depends(get_current_user)):
     # Правило 2: Дорогие ежемесячные (>500₽) — предложить годовой тариф
     for sub in subs:
         if sub['frequency'] == 'monthly' and sub['price'] > 500:
-            annual_price = sub['price'] * 10  # обычно годовая = 10 месячных
+            annual_price = sub['price'] * 10
             yearly_savings = (sub['price'] * 12) - annual_price
             monthly_equiv = yearly_savings / 12
-            
+
             if yearly_savings > 0:
                 total_savings += monthly_equiv
                 recommendations.append({
@@ -349,7 +365,6 @@ def analyze_subscriptions(user: dict = Depends(get_current_user)):
                 'subscription_id': sub['id']
             })
 
-    # Сортируем по экономии (больше сначала)
     recommendations.sort(key=lambda x: x['savings'], reverse=True)
 
     return {
