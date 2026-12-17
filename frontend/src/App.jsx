@@ -53,6 +53,9 @@ export default function App() {
   const [achievements, setAchievements] = useState(null);
   const [newlyUnlocked, setNewlyUnlocked] = useState([]);
 
+  const [showBenchmark, setShowBenchmark] = useState(false);
+  const [benchmark, setBenchmark] = useState(null);
+
   const shareCardRef = useRef(null);
   const [isGenerating, setIsGenerating] = useState(false);
 
@@ -80,6 +83,7 @@ export default function App() {
       loadData();
       loadProfile();
       loadAchievements();
+      loadBenchmark();
     }
   }, [user]);
 
@@ -133,6 +137,17 @@ export default function App() {
       }
     } catch (err) {
       console.error('Ошибка загрузки достижений:', err);
+    }
+  };
+
+  const loadBenchmark = async () => {
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(`${API}/benchmark`, { headers });
+      const data = await res.json();
+      setBenchmark(data);
+    } catch (err) {
+      console.error('Ошибка загрузки сравнения:', err);
     }
   };
 
@@ -208,6 +223,7 @@ export default function App() {
     setForm({ name: '', price: '', start_date: '', frequency: 'monthly', category: 'other', custom_icon: '' });
     loadData();
     loadAchievements();
+    loadBenchmark();
   };
 
   const deleteSub = async (id) => {
@@ -216,6 +232,7 @@ export default function App() {
     logAction('subscription_deleted');
     loadData();
     loadAchievements();
+    loadBenchmark();
     if (analysis) runAnalysis();
   };
 
@@ -253,6 +270,7 @@ export default function App() {
     });
     cancelEdit();
     loadData();
+    loadBenchmark();
     if (analysis) runAnalysis();
   };
 
@@ -316,6 +334,7 @@ export default function App() {
     setProfile(null);
     setAnalysis(null);
     setAchievements(null);
+    setBenchmark(null);
   };
 
   const filteredSubs = useMemo(() => {
@@ -419,7 +438,6 @@ export default function App() {
         />
       )}
 
-      {/* Уведомление о новом достижении */}
       {newlyUnlocked.length > 0 && (
         <div className="fixed top-4 right-4 z-50 bg-gradient-to-r from-yellow-500 to-orange-500 text-white px-6 py-4 rounded-xl shadow-2xl animate-pulse">
           <div className="font-bold text-lg">🏆 Новое достижение!</div>
@@ -438,7 +456,13 @@ export default function App() {
           <p className="text-slate-400 mt-2 text-sm sm:text-base">Ноль рублей на забытые подписки</p>
           <p className="text-slate-500 text-xs mt-1">{user.email}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
+          <button
+            onClick={() => setShowBenchmark(!showBenchmark)}
+            className="text-slate-400 hover:text-white text-sm px-3 py-1 rounded border border-slate-700 hover:border-slate-500 transition"
+          >
+            👥 Сравнение
+          </button>
           <button
             onClick={() => setShowAchievements(!showAchievements)}
             className="text-slate-400 hover:text-white text-sm px-3 py-1 rounded border border-slate-700 hover:border-slate-500 transition"
@@ -459,6 +483,89 @@ export default function App() {
           </button>
         </div>
       </header>
+      
+      {/* Панель сравнения с другими */}
+      {showBenchmark && benchmark && (
+        <div className={`rounded-xl p-4 sm:p-6 border mb-6 ${
+          benchmark.status_color === 'red' ? 'bg-red-900/20 border-red-700'
+            : benchmark.status_color === 'yellow' ? 'bg-yellow-900/20 border-yellow-700'
+              : 'bg-green-900/20 border-green-700'
+        }`}>
+          <div className="flex justify-between items-start mb-4">
+            <div>
+              <h2 className="text-xl font-bold text-white">👥 Сравнение с другими</h2>
+              <p className="text-slate-400 text-sm mt-1">
+                Анонимная статистика {benchmark.total_users} пользователей
+              </p>
+            </div>
+            <button
+              onClick={() => setShowBenchmark(false)}
+              className="text-slate-400 hover:text-white text-sm px-3 py-1 rounded border border-slate-700 hover:border-slate-500 transition"
+            >
+              ✕ Закрыть
+            </button>
+          </div>
+
+          <div className={`text-lg font-bold mb-4 ${
+            benchmark.status_color === 'red' ? 'text-red-400'
+              : benchmark.status_color === 'yellow' ? 'text-yellow-400'
+                : 'text-green-400'
+          }`}>
+            {benchmark.status_text}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="bg-slate-900/50 rounded-lg p-4">
+              <div className="text-slate-400 text-sm mb-2">Ваши расходы в месяц</div>
+              <div className="text-2xl font-bold text-white">{benchmark.user_monthly} ₽</div>
+            </div>
+            <div className="bg-slate-900/50 rounded-lg p-4">
+              <div className="text-slate-400 text-sm mb-2">Среднее по всем</div>
+              <div className="text-2xl font-bold text-white">{benchmark.global_avg_monthly} ₽</div>
+            </div>
+            <div className="bg-slate-900/50 rounded-lg p-4">
+              <div className="text-slate-400 text-sm mb-2">Медиана (50%)</div>
+              <div className="text-2xl font-bold text-white">{benchmark.global_median_monthly} ₽</div>
+            </div>
+            <div className="bg-slate-900/50 rounded-lg p-4">
+              <div className="text-slate-400 text-sm mb-2">Ваш процентиль</div>
+              <div className="text-2xl font-bold text-white">{benchmark.percentile}%</div>
+              <div className="text-xs text-slate-500 mt-1">
+                Вы тратите больше, чем {benchmark.percentile}% пользователей
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 pt-4 border-t border-slate-700">
+            <div className="text-sm text-slate-400 mb-2">Распределение расходов:</div>
+            <div className="flex items-center gap-2 text-xs">
+              <span className="text-slate-500">25%: {benchmark.global_p25}₽</span>
+              <span className="text-slate-600">→</span>
+              <span className="text-slate-400">50%: {benchmark.global_median_monthly}₽</span>
+              <span className="text-slate-600">→</span>
+              <span className="text-slate-500">75%: {benchmark.global_p75}₽</span>
+            </div>
+          </div>
+
+          <div className="mt-4 pt-4 border-t border-slate-700">
+            <div className="text-sm text-slate-400 mb-2">Количество подписок:</div>
+            <div className="flex gap-4 text-xs">
+              <div>
+                <span className="text-slate-500">У вас: </span>
+                <span className="text-white font-bold">{benchmark.user_count}</span>
+              </div>
+              <div>
+                <span className="text-slate-500">Среднее: </span>
+                <span className="text-white font-bold">{benchmark.global_avg_count}</span>
+              </div>
+              <div>
+                <span className="text-slate-500">Медиана: </span>
+                <span className="text-white font-bold">{benchmark.global_median_count}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Панель достижений */}
       {showAchievements && achievements && (
@@ -750,7 +857,7 @@ export default function App() {
           Посчитано в SubZero • krovavich.github.io/subzero
         </div>
       </div>
-
+      
       <form onSubmit={addSub} className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700 mb-6 sm:mb-8">
         <h2 className="text-lg sm:text-xl font-semibold mb-4">➕ Добавить подписку</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">

@@ -300,17 +300,15 @@ def analyze_subscriptions(user: dict = Depends(get_current_user)):
         (user["user_id"],)
     )
     subs = cursor.fetchall()
-    conn.close()
 
-    # Логируем использование AI
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute(
+    conn2 = get_db_connection()
+    cursor2 = conn2.cursor()
+    cursor2.execute(
         "INSERT INTO user_actions (user_id, action_type) VALUES (%s, 'ai_analyze')",
         (user["user_id"],)
     )
-    conn.commit()
-    conn.close()
+    conn2.commit()
+    conn2.close()
 
     recommendations = []
     total_savings = 0.0
@@ -382,7 +380,6 @@ def analyze_subscriptions(user: dict = Depends(get_current_user)):
 
 @app.post("/api/log_action")
 def log_action(action: dict, user: dict = Depends(get_current_user)):
-    """Логирует действие пользователя (для достижений)"""
     action_type = action.get('action_type')
     if not action_type:
         raise HTTPException(status_code=400, detail="action_type required")
@@ -400,32 +397,27 @@ def log_action(action: dict, user: dict = Depends(get_current_user)):
 
 @app.get("/api/achievements")
 def get_achievements(user: dict = Depends(get_current_user)):
-    """Возвращает список достижений с прогрессом"""
     conn = get_db_connection()
     cursor = conn.cursor(cursor_factory=RealDictCursor)
 
-    # Получаем количество подписок
     cursor.execute(
         "SELECT COUNT(*) as count FROM subscriptions WHERE user_id = %s",
         (user["user_id"],)
     )
     sub_count = cursor.fetchone()['count']
 
-    # Получаем количество удалённых подписок (через user_actions)
     cursor.execute(
         "SELECT COUNT(*) as count FROM user_actions WHERE user_id = %s AND action_type = 'subscription_deleted'",
         (user["user_id"],)
     )
     deleted_count = cursor.fetchone()['count']
 
-    # Получаем действия
     cursor.execute(
         "SELECT action_type, COUNT(*) as count FROM user_actions WHERE user_id = %s GROUP BY action_type",
         (user["user_id"],)
     )
     actions = {row['action_type']: row['count'] for row in cursor.fetchall()}
 
-    # Получаем разблокированные достижения
     cursor.execute(
         "SELECT achievement_key, unlocked_at FROM achievements WHERE user_id = %s",
         (user["user_id"],)
@@ -434,7 +426,6 @@ def get_achievements(user: dict = Depends(get_current_user)):
 
     conn.close()
 
-    # Определяем достижения
     achievements_list = [
         {
             'key': 'first_sub',
@@ -518,7 +509,7 @@ def get_achievements(user: dict = Depends(get_current_user)):
             'title': '🎯 Мастер бюджета',
             'description': 'Установите бюджет на месяц',
             'icon': '🎯',
-            'condition': False,  # Проверяется отдельно
+            'condition': False,
             'progress': 0,
             'total': 1,
             'unlocked': 'budget_master' in unlocked,
@@ -526,7 +517,6 @@ def get_achievements(user: dict = Depends(get_current_user)):
         }
     ]
 
-    # Проверяем бюджет
     conn = get_db_connection()
     cursor = conn.cursor(cursor_factory=RealDictCursor)
     cursor.execute(
@@ -542,7 +532,6 @@ def get_achievements(user: dict = Depends(get_current_user)):
                 ach['condition'] = True
                 ach['progress'] = 1
 
-    # Автоматически разблокируем новые достижения
     conn = get_db_connection()
     cursor = conn.cursor()
     newly_unlocked = []
@@ -568,4 +557,76 @@ def get_achievements(user: dict = Depends(get_current_user)):
         'newly_unlocked': [a['key'] for a in newly_unlocked],
         'total_unlocked': sum(1 for a in achievements_list if a['unlocked']),
         'total_available': len(achievements_list)
+    }
+
+
+@app.get("/api/benchmark")
+def get_benchmark(user: dict = Depends(get_current_user)):
+    """Анонимное сравнение с другими пользователями"""
+    conn = get_db_connection()
+    cursor = conn.cursor(cursor_factory=RealDictCursor)
+
+    # Статистика текущего пользователя
+    cursor.execute(
+        "SELECT COUNT(*) as sub_count, SUM(CASE WHEN frequency = 'monthly' THEN price ELSE price / 12 END) as monthly_total FROM subscriptions WHERE user_id = %s",
+        (user["user_id"],)
+    )
+    user_stats = cursor.fetchone()
+    user_monthly = float(user_stats['monthly_total'] or 0)
+    user_count = int(user_stats['sub_count'] or 0)
+
+    # Анонимная статистика всех пользователей
+    cursor.execute("""
+        SELECT 
+          COUNT(*) as total_users,
+          AVG(monthly_total) as avg_monthly,
+          PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY monthly_total) as median_monthly,
+          PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY monthly_total) as p25_monthly,
+          PERCENTILE_CONT(0.75) WITHIN GROUP (ORDER BY monthly_total) as p75_monthly,
+          AVG(sub_count) as avg_sub_count,
+          PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY sub_count) as median_sub_count
+        FROM anonymous_stats
+    """)
+    global_stats = cursor.fetchone()
+
+    # Считаем процентиль пользователя
+    cursor.execute("""
+        SELECT COUNT(*) as users_below
+        FROM anonymous_stats
+        WHERE monthly_total < %s
+    """, (user_monthly,))
+    users_below = cursor.fetchone()['users_below']
+    total_users = int(global_stats['total_users'] or 1)
+    percentile = round((users_below / total_users) * 100) if total_users > 0 else 0
+
+    conn.close()
+
+    # Определяем статус
+    if percentile >= 80:
+        status = 'high'
+        status_text = 'Вы тратите больше, чем 80% пользователей'
+        status_color = 'red'
+    elif percentile >= 50:
+        status = 'medium'
+        status_text = 'Вы тратите больше среднего'
+        status_color = 'yellow'
+    else:
+        status = 'low'
+        status_text = 'Вы тратите меньше большинства!'
+        status_color = 'green'
+
+    return {
+        'user_monthly': round(user_monthly, 2),
+        'user_count': user_count,
+        'global_avg_monthly': round(float(global_stats['avg_monthly'] or 0), 2),
+        'global_median_monthly': round(float(global_stats['median_monthly'] or 0), 2),
+        'global_p25': round(float(global_stats['p25_monthly'] or 0), 2),
+        'global_p75': round(float(global_stats['p75_monthly'] or 0), 2),
+        'global_avg_count': round(float(global_stats['avg_sub_count'] or 0), 1),
+        'global_median_count': round(float(global_stats['median_sub_count'] or 0), 1),
+        'percentile': percentile,
+        'status': status,
+        'status_text': status_text,
+        'status_color': status_color,
+        'total_users': total_users
     }
