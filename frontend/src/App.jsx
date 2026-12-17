@@ -49,6 +49,10 @@ export default function App() {
   const [iconPickerMode, setIconPickerMode] = useState('add');
   const allIcons = useMemo(() => getAllServiceIcons(), []);
 
+  const [showAchievements, setShowAchievements] = useState(false);
+  const [achievements, setAchievements] = useState(null);
+  const [newlyUnlocked, setNewlyUnlocked] = useState([]);
+
   const shareCardRef = useRef(null);
   const [isGenerating, setIsGenerating] = useState(false);
 
@@ -75,6 +79,7 @@ export default function App() {
     if (user) {
       loadData();
       loadProfile();
+      loadAchievements();
     }
   }, [user]);
 
@@ -116,6 +121,35 @@ export default function App() {
     }
   };
 
+  const loadAchievements = async () => {
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch(`${API}/achievements`, { headers });
+      const data = await res.json();
+      setAchievements(data);
+      if (data.newly_unlocked && data.newly_unlocked.length > 0) {
+        setNewlyUnlocked(data.newly_unlocked);
+        setTimeout(() => setNewlyUnlocked([]), 5000);
+      }
+    } catch (err) {
+      console.error('Ошибка загрузки достижений:', err);
+    }
+  };
+
+  const logAction = async (actionType) => {
+    try {
+      const headers = await getAuthHeaders();
+      await fetch(`${API}/log_action`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ action_type: actionType })
+      });
+      loadAchievements();
+    } catch (err) {
+      console.error('Ошибка логирования:', err);
+    }
+  };
+
   const saveSettings = async () => {
     try {
       const headers = await getAuthHeaders();
@@ -129,6 +163,9 @@ export default function App() {
       });
       setTelegramSaved(true);
       setTimeout(() => setTelegramSaved(false), 3000);
+      if (monthlyBudget) {
+        logAction('set_budget');
+      }
     } catch (err) {
       console.error('Ошибка сохранения:', err);
     }
@@ -142,6 +179,7 @@ export default function App() {
       const res = await fetch(`${API}/analyze`, { headers });
       const data = await res.json();
       setAnalysis(data);
+      logAction('ai_analyze');
     } catch (err) {
       console.error('Ошибка анализа:', err);
     } finally {
@@ -169,12 +207,15 @@ export default function App() {
     });
     setForm({ name: '', price: '', start_date: '', frequency: 'monthly', category: 'other', custom_icon: '' });
     loadData();
+    loadAchievements();
   };
 
   const deleteSub = async (id) => {
     const headers = await getAuthHeaders();
     await fetch(`${API}/subscriptions/${id}`, { method: 'DELETE', headers });
+    logAction('subscription_deleted');
     loadData();
+    loadAchievements();
     if (analysis) runAnalysis();
   };
 
@@ -233,6 +274,7 @@ export default function App() {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Подписки');
     XLSX.writeFile(wb, `SubZero_отчёт_${new Date().toISOString().split('T')[0]}.xlsx`);
+    logAction('export_excel');
   };
 
   const generateShareImage = async () => {
@@ -255,6 +297,7 @@ export default function App() {
         link.click();
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
+        logAction('share_social');
       }, 'image/png');
     } catch (err) {
       console.error('Ошибка генерации картинки:', err);
@@ -272,6 +315,7 @@ export default function App() {
     setMonthlyComparison(null);
     setProfile(null);
     setAnalysis(null);
+    setAchievements(null);
   };
 
   const filteredSubs = useMemo(() => {
@@ -303,7 +347,6 @@ export default function App() {
   const isOverBudget = monthlyBudget && stats.monthly > parseFloat(monthlyBudget);
   const isNearBudget = monthlyBudget && budgetPercent >= 80 && !isOverBudget;
 
-  // Компонент выбора иконки
   const IconPicker = ({ onSelect, currentIcon }) => {
     const [searchIcon, setSearchIcon] = useState('');
 
@@ -376,6 +419,19 @@ export default function App() {
         />
       )}
 
+      {/* Уведомление о новом достижении */}
+      {newlyUnlocked.length > 0 && (
+        <div className="fixed top-4 right-4 z-50 bg-gradient-to-r from-yellow-500 to-orange-500 text-white px-6 py-4 rounded-xl shadow-2xl animate-pulse">
+          <div className="font-bold text-lg">🏆 Новое достижение!</div>
+          <div className="text-sm mt-1">
+            {newlyUnlocked.map(key => {
+              const ach = achievements?.achievements.find(a => a.key === key);
+              return ach ? ach.title : key;
+            }).join(', ')}
+          </div>
+        </div>
+      )}
+
       <header className="mb-6 sm:mb-8 flex justify-between items-start">
         <div>
           <h1 className="text-3xl sm:text-4xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">SubZero</h1>
@@ -383,6 +439,12 @@ export default function App() {
           <p className="text-slate-500 text-xs mt-1">{user.email}</p>
         </div>
         <div className="flex gap-2">
+          <button
+            onClick={() => setShowAchievements(!showAchievements)}
+            className="text-slate-400 hover:text-white text-sm px-3 py-1 rounded border border-slate-700 hover:border-slate-500 transition"
+          >
+            🏆 Достижения
+          </button>
           <button
             onClick={() => setShowSettings(!showSettings)}
             className="text-slate-400 hover:text-white text-sm px-3 py-1 rounded border border-slate-700 hover:border-slate-500 transition"
@@ -397,6 +459,67 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {/* Панель достижений */}
+      {showAchievements && achievements && (
+        <div className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-yellow-500/30 mb-6">
+          <div className="flex justify-between items-center mb-4">
+            <div>
+              <h2 className="text-xl font-bold text-white">🏆 Достижения</h2>
+              <p className="text-slate-400 text-sm mt-1">
+                Получено: {achievements.total_unlocked} / {achievements.total_available}
+              </p>
+            </div>
+            <button
+              onClick={() => setShowAchievements(false)}
+              className="text-slate-400 hover:text-white text-sm px-3 py-1 rounded border border-slate-700 hover:border-slate-500 transition"
+            >
+              ✕ Закрыть
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {achievements.achievements.map((ach) => (
+              <div
+                key={ach.key}
+                className={`rounded-lg p-4 border transition ${
+                  ach.unlocked
+                    ? 'bg-gradient-to-br from-yellow-900/20 to-orange-900/20 border-yellow-500/50'
+                    : 'bg-slate-900/50 border-slate-700 opacity-60'
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <div className={`text-3xl ${ach.unlocked ? '' : 'grayscale'}`}>
+                    {ach.icon}
+                  </div>
+                  <div className="flex-1">
+                    <div className="font-semibold text-white text-sm">{ach.title}</div>
+                    <div className="text-slate-400 text-xs mt-1">{ach.description}</div>
+                    {!ach.unlocked && (
+                      <div className="mt-2">
+                        <div className="w-full bg-slate-700 rounded-full h-2">
+                          <div
+                            className="bg-blue-500 h-2 rounded-full transition-all"
+                            style={{ width: `${(ach.progress / ach.total) * 100}%` }}
+                          ></div>
+                        </div>
+                        <div className="text-xs text-slate-500 mt-1">
+                          {ach.progress} / {ach.total}
+                        </div>
+                      </div>
+                    )}
+                    {ach.unlocked && ach.unlocked_at && (
+                      <div className="text-xs text-yellow-400 mt-2">
+                        ✅ Получено {new Date(ach.unlocked_at).toLocaleDateString('ru-RU')}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {showSettings && (
         <div className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700 mb-6">
@@ -596,7 +719,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Скрытая карточка для генерации картинки */}
       <div ref={shareCardRef} className="fixed left-[-9999px] top-0 w-[600px] bg-slate-900 p-8 rounded-2xl" style={{ fontFamily: 'system-ui, sans-serif' }}>
         <div className="text-center mb-6">
           <div className="text-3xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent mb-2">SubZero</div>
@@ -629,11 +751,9 @@ export default function App() {
         </div>
       </div>
 
-      {/* ФОРМА ДОБАВЛЕНИЯ ПОДПИСКИ */}
       <form onSubmit={addSub} className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700 mb-6 sm:mb-8">
         <h2 className="text-lg sm:text-xl font-semibold mb-4">➕ Добавить подписку</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-          {/* Поле "Название" с кнопкой иконки СЛЕВА (исправлено перекрытие) */}
           <div className="flex gap-2 sm:col-span-2">
             <button
               type="button"
@@ -690,7 +810,6 @@ export default function App() {
         </button>
       </form>
 
-      {/* СПИСОК ПОДПИСОК */}
       <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 sm:p-6 border-b border-slate-700 gap-3">
           <h2 className="text-lg sm:text-xl font-semibold">📋 Мои подписки</h2>
@@ -761,7 +880,6 @@ export default function App() {
                 return (
                   <li key={sub.id} className="p-3 sm:p-4 bg-slate-900/50">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3 mb-3">
-                      {/* Поле "Название" с кнопкой иконки СЛЕВА (исправлено перекрытие) */}
                       <div className="flex gap-2 sm:col-span-2">
                         <button
                           type="button"
