@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import SubscriptionChart from './SubscriptionChart';
-import { getServiceIcon, getAllServiceIcons } from './serviceIcons';
+import { getServiceIcon, getAllServiceIcons, getCategoryIcons, getLogoUrl } from './serviceIcons';
 import { supabase } from './supabaseClient';
 import Login from './Login';
 import * as XLSX from 'xlsx';
@@ -16,6 +16,56 @@ function calculateNextPayment(startDate, frequency) {
     date.setFullYear(date.getFullYear() + 1);
   }
   return date.toISOString().split('T')[0];
+}
+
+// Компонент рендера иконки подписки (реальный логотип или эмодзи)
+function SubscriptionIcon({ sub, size = 'md' }) {
+  const iconData = sub.custom_icon
+    ? { customIcon: sub.custom_icon }
+    : getServiceIcon(sub.name.toLowerCase());
+
+  const sizeClasses = {
+    sm: 'w-8 h-8 text-sm',
+    md: 'w-10 h-10 sm:w-12 sm:h-12 text-xl sm:text-2xl',
+    lg: 'w-16 h-16 text-3xl'
+  };
+
+  const imgSize = size === 'sm' ? 'w-5 h-5' : size === 'lg' ? 'w-10 h-10' : 'w-7 h-7 sm:w-8 sm:h-8';
+
+  // Если есть slug — показываем реальный SVG-логотип
+  if (iconData.slug) {
+    return (
+      <div className={`${sizeClasses[size]} flex items-center justify-center bg-slate-900 rounded-lg overflow-hidden`}>
+        <img
+          src={getLogoUrl(iconData.slug, iconData.color)}
+          alt={iconData.name}
+          className={imgSize}
+          loading="lazy"
+          onError={(e) => {
+            e.target.style.display = 'none';
+            e.target.nextSibling.style.display = 'block';
+          }}
+        />
+        <span className="hidden text-white font-bold">{iconData.name.charAt(0).toUpperCase()}</span>
+      </div>
+    );
+  }
+
+  // Если кастомная иконка (эмодзи от пользователя)
+  if (iconData.customIcon) {
+    return (
+      <div className={`${sizeClasses[size]} flex items-center justify-center bg-slate-900 rounded-lg`}>
+        <span className="text-2xl">{iconData.customIcon}</span>
+      </div>
+    );
+  }
+
+  // Fallback — эмодзи категории
+  return (
+    <div className={`${sizeClasses[size]} flex items-center justify-center bg-slate-900 rounded-lg`}>
+      <span>{iconData.icon}</span>
+    </div>
+  );
 }
 
 export default function App() {
@@ -47,7 +97,8 @@ export default function App() {
 
   const [showIconPicker, setShowIconPicker] = useState(false);
   const [iconPickerMode, setIconPickerMode] = useState('add');
-  const allIcons = useMemo(() => getAllServiceIcons(), []);
+  const allLogos = useMemo(() => getAllServiceIcons(), []);
+  const categoryIcons = useMemo(() => getCategoryIcons(), []);
 
   const [showAchievements, setShowAchievements] = useState(false);
   const [achievements, setAchievements] = useState(null);
@@ -178,9 +229,7 @@ export default function App() {
       });
       setTelegramSaved(true);
       setTimeout(() => setTelegramSaved(false), 3000);
-      if (monthlyBudget) {
-        logAction('set_budget');
-      }
+      if (monthlyBudget) logAction('set_budget');
     } catch (err) {
       console.error('Ошибка сохранения:', err);
     }
@@ -303,6 +352,7 @@ export default function App() {
         backgroundColor: '#1e293b',
         scale: 2,
         useCORS: true,
+        allowTaint: false,
         logging: false
       });
       canvas.toBlob((blob) => {
@@ -365,11 +415,12 @@ export default function App() {
     : 0;
   const isOverBudget = monthlyBudget && stats.monthly > parseFloat(monthlyBudget);
   const isNearBudget = monthlyBudget && budgetPercent >= 80 && !isOverBudget;
-
+  
+  // Галерея иконок с реальными логотипами
   const IconPicker = ({ onSelect, currentIcon }) => {
     const [searchIcon, setSearchIcon] = useState('');
 
-    const filteredIcons = allIcons.filter(icon =>
+    const filteredLogos = allLogos.filter(icon =>
       icon.name.toLowerCase().includes(searchIcon.toLowerCase()) ||
       icon.key.toLowerCase().includes(searchIcon.toLowerCase())
     );
@@ -377,44 +428,72 @@ export default function App() {
     return (
       <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4" onClick={() => setShowIconPicker(false)}>
         <div
-          className="bg-slate-800 rounded-xl p-6 max-w-md w-full max-h-[80vh] overflow-y-auto border border-slate-700"
+          className="bg-slate-800 rounded-xl p-6 max-w-2xl w-full max-h-[85vh] overflow-y-auto border border-slate-700"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex justify-between items-center mb-4">
-            <h3 className="text-lg font-bold text-white">Выберите иконку</h3>
+            <h3 className="text-lg font-bold text-white">Выберите логотип сервиса</h3>
             <button onClick={() => setShowIconPicker(false)} className="text-slate-400 hover:text-white text-xl">✕</button>
           </div>
 
           <input
             type="text"
-            placeholder="Поиск сервиса..."
+            placeholder="Поиск: Netflix, Яндекс, МТС, Spotify..."
             value={searchIcon}
             onChange={(e) => setSearchIcon(e.target.value)}
             className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2 mb-4 focus:outline-none focus:border-blue-500 text-white text-sm"
           />
 
-          <div className="grid grid-cols-4 gap-2">
-            {filteredIcons.map((icon) => (
-              <button
-                key={icon.key}
-                onClick={() => {
-                  onSelect(icon.icon);
-                  setShowIconPicker(false);
-                }}
-                className={`flex flex-col items-center p-2 rounded-lg transition ${
-                  currentIcon === icon.icon
-                    ? 'bg-blue-600 border-2 border-blue-400'
-                    : 'bg-slate-700 hover:bg-slate-600 border-2 border-transparent'
-                }`}
-              >
-                <span className="text-2xl mb-1">{icon.icon}</span>
-                <span className="text-xs text-slate-300 truncate w-full text-center">{icon.name}</span>
-              </button>
-            ))}
-          </div>
+          {filteredLogos.length > 0 && (
+            <div className="mb-4">
+              <div className="text-xs text-slate-400 mb-2">Реальные логотипы ({filteredLogos.length}):</div>
+              <div className="grid grid-cols-5 sm:grid-cols-7 gap-2">
+                {filteredLogos.map((icon) => (
+                  <button
+                    key={icon.key}
+                    onClick={() => {
+                      onSelect(icon.slug);
+                      setShowIconPicker(false);
+                    }}
+                    className={`flex flex-col items-center p-2 rounded-lg transition ${
+                      currentIcon === icon.slug
+                        ? 'bg-blue-600 border-2 border-blue-400'
+                        : 'bg-slate-700 hover:bg-slate-600 border-2 border-transparent'
+                    }`}
+                    title={icon.name}
+                  >
+                    <img
+                      src={icon.logoUrl}
+                      alt={icon.name}
+                      className="w-8 h-8 mb-1"
+                      loading="lazy"
+                    />
+                    <span className="text-xs text-slate-300 truncate w-full text-center">{icon.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
-          {filteredIcons.length === 0 && (
-            <div className="text-center text-slate-400 py-8">Ничего не найдено</div>
+          {searchIcon === '' && (
+            <div>
+              <div className="text-xs text-slate-400 mb-2">Категории:</div>
+              <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+                {categoryIcons.map((icon) => (
+                  <button
+                    key={icon.key}
+                    onClick={() => {
+                      onSelect(icon.icon);
+                      setShowIconPicker(false);
+                    }}
+                    className="flex flex-col items-center p-2 rounded-lg bg-slate-700 hover:bg-slate-600 transition"
+                  >
+                    <span className="text-2xl mb-1">{icon.icon}</span>
+                    <span className="text-xs text-slate-300">{icon.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
         </div>
       </div>
@@ -484,7 +563,6 @@ export default function App() {
         </div>
       </header>
       
-      {/* Панель сравнения с другими */}
       {showBenchmark && benchmark && (
         <div className={`rounded-xl p-4 sm:p-6 border mb-6 ${
           benchmark.status_color === 'red' ? 'bg-red-900/20 border-red-700'
@@ -494,26 +572,13 @@ export default function App() {
           <div className="flex justify-between items-start mb-4">
             <div>
               <h2 className="text-xl font-bold text-white">👥 Сравнение с другими</h2>
-              <p className="text-slate-400 text-sm mt-1">
-                Анонимная статистика {benchmark.total_users} пользователей
-              </p>
+              <p className="text-slate-400 text-sm mt-1">Анонимная статистика {benchmark.total_users} пользователей</p>
             </div>
-            <button
-              onClick={() => setShowBenchmark(false)}
-              className="text-slate-400 hover:text-white text-sm px-3 py-1 rounded border border-slate-700 hover:border-slate-500 transition"
-            >
-              ✕ Закрыть
-            </button>
+            <button onClick={() => setShowBenchmark(false)} className="text-slate-400 hover:text-white text-sm px-3 py-1 rounded border border-slate-700 hover:border-slate-500 transition">✕ Закрыть</button>
           </div>
-
           <div className={`text-lg font-bold mb-4 ${
-            benchmark.status_color === 'red' ? 'text-red-400'
-              : benchmark.status_color === 'yellow' ? 'text-yellow-400'
-                : 'text-green-400'
-          }`}>
-            {benchmark.status_text}
-          </div>
-
+            benchmark.status_color === 'red' ? 'text-red-400' : benchmark.status_color === 'yellow' ? 'text-yellow-400' : 'text-green-400'
+          }`}>{benchmark.status_text}</div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="bg-slate-900/50 rounded-lg p-4">
               <div className="text-slate-400 text-sm mb-2">Ваши расходы в месяц</div>
@@ -530,12 +595,9 @@ export default function App() {
             <div className="bg-slate-900/50 rounded-lg p-4">
               <div className="text-slate-400 text-sm mb-2">Ваш процентиль</div>
               <div className="text-2xl font-bold text-white">{benchmark.percentile}%</div>
-              <div className="text-xs text-slate-500 mt-1">
-                Вы тратите больше, чем {benchmark.percentile}% пользователей
-              </div>
+              <div className="text-xs text-slate-500 mt-1">Вы тратите больше, чем {benchmark.percentile}% пользователей</div>
             </div>
           </div>
-
           <div className="mt-4 pt-4 border-t border-slate-700">
             <div className="text-sm text-slate-400 mb-2">Распределение расходов:</div>
             <div className="flex items-center gap-2 text-xs">
@@ -546,79 +608,38 @@ export default function App() {
               <span className="text-slate-500">75%: {benchmark.global_p75}₽</span>
             </div>
           </div>
-
-          <div className="mt-4 pt-4 border-t border-slate-700">
-            <div className="text-sm text-slate-400 mb-2">Количество подписок:</div>
-            <div className="flex gap-4 text-xs">
-              <div>
-                <span className="text-slate-500">У вас: </span>
-                <span className="text-white font-bold">{benchmark.user_count}</span>
-              </div>
-              <div>
-                <span className="text-slate-500">Среднее: </span>
-                <span className="text-white font-bold">{benchmark.global_avg_count}</span>
-              </div>
-              <div>
-                <span className="text-slate-500">Медиана: </span>
-                <span className="text-white font-bold">{benchmark.global_median_count}</span>
-              </div>
-            </div>
-          </div>
         </div>
       )}
 
-      {/* Панель достижений */}
       {showAchievements && achievements && (
         <div className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-yellow-500/30 mb-6">
           <div className="flex justify-between items-center mb-4">
             <div>
               <h2 className="text-xl font-bold text-white">🏆 Достижения</h2>
-              <p className="text-slate-400 text-sm mt-1">
-                Получено: {achievements.total_unlocked} / {achievements.total_available}
-              </p>
+              <p className="text-slate-400 text-sm mt-1">Получено: {achievements.total_unlocked} / {achievements.total_available}</p>
             </div>
-            <button
-              onClick={() => setShowAchievements(false)}
-              className="text-slate-400 hover:text-white text-sm px-3 py-1 rounded border border-slate-700 hover:border-slate-500 transition"
-            >
-              ✕ Закрыть
-            </button>
+            <button onClick={() => setShowAchievements(false)} className="text-slate-400 hover:text-white text-sm px-3 py-1 rounded border border-slate-700 hover:border-slate-500 transition">✕ Закрыть</button>
           </div>
-
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {achievements.achievements.map((ach) => (
-              <div
-                key={ach.key}
-                className={`rounded-lg p-4 border transition ${
-                  ach.unlocked
-                    ? 'bg-gradient-to-br from-yellow-900/20 to-orange-900/20 border-yellow-500/50'
-                    : 'bg-slate-900/50 border-slate-700 opacity-60'
-                }`}
-              >
+              <div key={ach.key} className={`rounded-lg p-4 border transition ${
+                ach.unlocked ? 'bg-gradient-to-br from-yellow-900/20 to-orange-900/20 border-yellow-500/50' : 'bg-slate-900/50 border-slate-700 opacity-60'
+              }`}>
                 <div className="flex items-start gap-3">
-                  <div className={`text-3xl ${ach.unlocked ? '' : 'grayscale'}`}>
-                    {ach.icon}
-                  </div>
+                  <div className={`text-3xl ${ach.unlocked ? '' : 'grayscale'}`}>{ach.icon}</div>
                   <div className="flex-1">
                     <div className="font-semibold text-white text-sm">{ach.title}</div>
                     <div className="text-slate-400 text-xs mt-1">{ach.description}</div>
                     {!ach.unlocked && (
                       <div className="mt-2">
                         <div className="w-full bg-slate-700 rounded-full h-2">
-                          <div
-                            className="bg-blue-500 h-2 rounded-full transition-all"
-                            style={{ width: `${(ach.progress / ach.total) * 100}%` }}
-                          ></div>
+                          <div className="bg-blue-500 h-2 rounded-full transition-all" style={{ width: `${(ach.progress / ach.total) * 100}%` }}></div>
                         </div>
-                        <div className="text-xs text-slate-500 mt-1">
-                          {ach.progress} / {ach.total}
-                        </div>
+                        <div className="text-xs text-slate-500 mt-1">{ach.progress} / {ach.total}</div>
                       </div>
                     )}
                     {ach.unlocked && ach.unlocked_at && (
-                      <div className="text-xs text-yellow-400 mt-2">
-                        ✅ Получено {new Date(ach.unlocked_at).toLocaleDateString('ru-RU')}
-                      </div>
+                      <div className="text-xs text-yellow-400 mt-2">✅ Получено {new Date(ach.unlocked_at).toLocaleDateString('ru-RU')}</div>
                     )}
                   </div>
                 </div>
@@ -678,14 +699,27 @@ export default function App() {
         </div>
       )}
 
+      {monthlyBudget && parseFloat(monthlyBudget) > 0 && (
+        <div className={`rounded-xl p-4 sm:p-6 border mb-6 sm:mb-8 ${
+          isOverBudget ? 'bg-red-900/20 border-red-700' : isNearBudget ? 'bg-yellow-900/20 border-yellow-700' : 'bg-slate-800 border-slate-700'
+        }`}>
+          <div className="flex justify-between items-center mb-3">
+            <span className="text-sm text-slate-400">Бюджет на месяц</span>
+            <span className={`font-bold ${isOverBudget ? 'text-red-400' : isNearBudget ? 'text-yellow-400' : 'text-green-400'}`}>{stats.monthly} ₽ / {monthlyBudget} ₽</span>
+          </div>
+          <div className="w-full bg-slate-700 rounded-full h-3 mb-2">
+            <div className={`h-3 rounded-full transition-all duration-500 ${isOverBudget ? 'bg-red-500' : isNearBudget ? 'bg-yellow-500' : 'bg-green-500'}`} style={{ width: `${budgetPercent}%` }}></div>
+          </div>
+          <div className="text-xs text-slate-400">
+            {isOverBudget ? `⚠️ Превышен бюджет на ${(stats.monthly - parseFloat(monthlyBudget)).toFixed(0)} ₽!` : isNearBudget ? `⚡ Осталось ${(parseFloat(monthlyBudget) - stats.monthly).toFixed(0)} ₽ до лимита` : `✅ Использовано ${budgetPercent.toFixed(0)}% бюджета`}
+          </div>
+        </div>
+      )}
+
       {subs.length > 0 && (
         <div className="mb-6 sm:mb-8">
           {!showAnalysis ? (
-            <button
-              onClick={runAnalysis}
-              disabled={isAnalyzing}
-              className="w-full bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 disabled:opacity-50 text-white px-6 py-4 rounded-xl text-base font-bold transition flex items-center justify-center gap-3 shadow-lg"
-            >
+            <button onClick={runAnalysis} disabled={isAnalyzing} className="w-full bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 disabled:opacity-50 text-white px-6 py-4 rounded-xl text-base font-bold transition flex items-center justify-center gap-3 shadow-lg">
               {isAnalyzing ? '⏳ Анализирую подписки...' : '🤖 AI-аналитик: найти способы сэкономить'}
             </button>
           ) : analysis && (
@@ -695,52 +729,29 @@ export default function App() {
                   <h2 className="text-xl font-bold text-white">🤖 Анализ подписок</h2>
                   <p className="text-slate-400 text-sm mt-1">Найдено {analysis.recommendations.length} рекомендаций</p>
                 </div>
-                <button
-                  onClick={() => setShowAnalysis(false)}
-                  className="text-slate-400 hover:text-white text-sm px-3 py-1 rounded border border-slate-700 hover:border-slate-500 transition"
-                >
-                  ✕ Закрыть
-                </button>
+                <button onClick={() => setShowAnalysis(false)} className="text-slate-400 hover:text-white text-sm px-3 py-1 rounded border border-slate-700 hover:border-slate-500 transition">✕ Закрыть</button>
               </div>
               {analysis.total_potential_savings > 0 && (
                 <div className="bg-green-900/20 border border-green-700 rounded-lg p-4 mb-4">
-                  <div className="text-green-400 font-bold text-lg">
-                    💰 Потенциальная экономия: {analysis.total_potential_savings} ₽/мес
-                  </div>
-                  <div className="text-green-400/70 text-sm mt-1">
-                    {Math.round(analysis.total_potential_savings * 12)} ₽/год
-                  </div>
+                  <div className="text-green-400 font-bold text-lg">💰 Потенциальная экономия: {analysis.total_potential_savings} ₽/мес</div>
+                  <div className="text-green-400/70 text-sm mt-1">{Math.round(analysis.total_potential_savings * 12)} ₽/год</div>
                 </div>
               )}
               <div className="space-y-3">
                 {analysis.recommendations.map((rec, idx) => (
-                  <div
-                    key={idx}
-                    className={`rounded-lg p-4 border ${
-                      rec.type === 'save' ? 'bg-red-900/10 border-red-700/50'
-                        : rec.type === 'optimize' ? 'bg-blue-900/10 border-blue-700/50'
-                          : 'bg-yellow-900/10 border-yellow-700/50'
-                    }`}
-                  >
+                  <div key={idx} className={`rounded-lg p-4 border ${
+                    rec.type === 'save' ? 'bg-red-900/10 border-red-700/50' : rec.type === 'optimize' ? 'bg-blue-900/10 border-blue-700/50' : 'bg-yellow-900/10 border-yellow-700/50'
+                  }`}>
                     <div className="flex justify-between items-start">
                       <div className="flex-1">
                         <div className="font-semibold text-white text-sm">{rec.title}</div>
                         <div className="text-slate-300 text-xs mt-1">{rec.message}</div>
                       </div>
-                      <div className="text-green-400 font-bold text-sm ml-3 whitespace-nowrap">
-                        +{rec.savings} ₽/мес
-                      </div>
+                      <div className="text-green-400 font-bold text-sm ml-3 whitespace-nowrap">+{rec.savings} ₽/мес</div>
                     </div>
                   </div>
                 ))}
               </div>
-              {analysis.recommendations.length === 0 && (
-                <div className="text-center text-slate-400 py-8">
-                  <div className="text-4xl mb-2">🎉</div>
-                  <div className="font-semibold">Отлично!</div>
-                  <div className="text-sm mt-1">Ваши подписки уже оптимизированы</div>
-                </div>
-              )}
             </div>
           )}
         </div>
@@ -760,12 +771,10 @@ export default function App() {
           <div className="text-2xl sm:text-3xl font-bold text-white mt-2">{stats.count}</div>
         </div>
       </div>
-
+      
       {monthlyComparison && (
         <div className={`rounded-xl p-4 sm:p-6 border mb-6 sm:mb-8 ${
-          monthlyComparison.change_percent > 0 ? 'bg-red-900/20 border-red-700'
-            : monthlyComparison.change_percent < 0 ? 'bg-green-900/20 border-green-700'
-              : 'bg-slate-800 border-slate-700'
+          monthlyComparison.change_percent > 0 ? 'bg-red-900/20 border-red-700' : monthlyComparison.change_percent < 0 ? 'bg-green-900/20 border-green-700' : 'bg-slate-800 border-slate-700'
         }`}>
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div>
@@ -778,26 +787,13 @@ export default function App() {
             </div>
             <div className="flex items-center gap-2">
               {monthlyComparison.change_percent > 0 ? (
-                <>
-                  <span className="text-red-400 text-2xl">↑</span>
-                  <span className="text-red-400 font-bold text-lg">+{monthlyComparison.change_percent}%</span>
-                </>
+                <><span className="text-red-400 text-2xl">↑</span><span className="text-red-400 font-bold text-lg">+{monthlyComparison.change_percent}%</span></>
               ) : monthlyComparison.change_percent < 0 ? (
-                <>
-                  <span className="text-green-400 text-2xl">↓</span>
-                  <span className="text-green-400 font-bold text-lg">{monthlyComparison.change_percent}%</span>
-                </>
+                <><span className="text-green-400 text-2xl">↓</span><span className="text-green-400 font-bold text-lg">{monthlyComparison.change_percent}%</span></>
               ) : (
                 <span className="text-slate-400 font-bold text-lg">Без изменений</span>
               )}
             </div>
-          </div>
-          <div className="text-xs text-slate-400 mt-2">
-            {monthlyComparison.change_amount > 0
-              ? `Расходы выросли на ${monthlyComparison.change_amount} ₽`
-              : monthlyComparison.change_amount < 0
-                ? `Расходы снизились на ${Math.abs(monthlyComparison.change_amount)} ₽`
-                : 'Расходы не изменились'}
           </div>
         </div>
       )}
@@ -806,11 +802,7 @@ export default function App() {
 
       {subs.length > 0 && (
         <div className="flex justify-end mb-4">
-          <button
-            onClick={generateShareImage}
-            disabled={isGenerating}
-            className="bg-purple-600 hover:bg-purple-700 disabled:bg-slate-700 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2"
-          >
+          <button onClick={generateShareImage} disabled={isGenerating} className="bg-purple-600 hover:bg-purple-700 disabled:bg-slate-700 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2">
             {isGenerating ? '⏳ Генерация...' : '📤 Поделиться в соцсетях'}
           </button>
         </div>
@@ -827,27 +819,22 @@ export default function App() {
           <div className="text-slate-400 text-sm mt-2">{stats.count} активных подписок</div>
         </div>
         <div className="space-y-3 mb-6">
-          {subs.slice(0, 5).map(sub => {
-            const iconData = sub.custom_icon
-              ? { icon: sub.custom_icon, name: sub.name }
-              : getServiceIcon(sub.name.toLowerCase());
-            return (
-              <div key={sub.id} className="flex justify-between items-center bg-slate-800/50 rounded-lg p-3">
-                <div className="flex items-center gap-3">
-                  <span className="text-2xl">{iconData.icon}</span>
-                  <span className="text-white font-medium">{sub.name}</span>
-                </div>
-                <span className="text-blue-400 font-bold">{sub.price} ₽</span>
+          {subs.slice(0, 5).map(sub => (
+            <div key={sub.id} className="flex justify-between items-center bg-slate-800/50 rounded-lg p-3">
+              <div className="flex items-center gap-3">
+                <SubscriptionIcon sub={sub} size="sm" />
+                <span className="text-white font-medium">{sub.name}</span>
               </div>
-            );
-          })}
+              <span className="text-blue-400 font-bold">{sub.price} ₽</span>
+            </div>
+          ))}
           {subs.length > 5 && <div className="text-center text-slate-400 text-sm">+ ещё {subs.length - 5} подписок</div>}
         </div>
         <div className="text-center text-slate-500 text-xs pt-4 border-t border-slate-700">
           Посчитано в SubZero • krovavich.github.io/subzero
         </div>
       </div>
-      
+
       <form onSubmit={addSub} className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700 mb-6 sm:mb-8">
         <h2 className="text-lg sm:text-xl font-semibold mb-4">➕ Добавить подписку</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -855,10 +842,18 @@ export default function App() {
             <button
               type="button"
               onClick={() => { setIconPickerMode('add'); setShowIconPicker(true); }}
-              className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xl hover:border-blue-500 transition flex-shrink-0 w-12 flex items-center justify-center"
-              title="Выбрать иконку"
+              className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 hover:border-blue-500 transition flex-shrink-0 w-12 flex items-center justify-center overflow-hidden"
+              title="Выбрать логотип"
             >
-              {form.custom_icon || '🖼️'}
+              {form.custom_icon && !form.custom_icon.startsWith('🎬') && !form.custom_icon.startsWith('🎵') && !form.custom_icon.startsWith('💻') && !form.custom_icon.startsWith('🤖') && !form.custom_icon.startsWith('☁️') && !form.custom_icon.startsWith('🍔') && !form.custom_icon.startsWith('📦') ? (
+                <img
+                  src={getLogoUrl(form.custom_icon, 'ffffff')}
+                  alt="icon"
+                  className="w-6 h-6"
+                  onError={(e) => { e.target.style.display = 'none'; e.target.nextSibling.style.display = 'block'; }}
+                />
+              ) : null}
+              <span className={form.custom_icon && !form.custom_icon.startsWith('🎬') && !form.custom_icon.startsWith('🎵') && !form.custom_icon.startsWith('💻') && !form.custom_icon.startsWith('🤖') && !form.custom_icon.startsWith('☁️') && !form.custom_icon.startsWith('🍔') && !form.custom_icon.startsWith('📦') ? 'hidden' : 'text-xl'}>🖼️</span>
             </button>
             <input
               type="text"
@@ -869,97 +864,41 @@ export default function App() {
             />
           </div>
 
-          <input
-            type="number"
-            step="0.01"
-            placeholder="Цена в ₽"
-            value={form.price}
-            onChange={(e) => setForm({ ...form, price: e.target.value })}
-            className="bg-slate-900 border border-slate-700 rounded-lg px-3 sm:px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm sm:text-base"
-          />
-          <input
-            type="date"
-            value={form.start_date}
-            onChange={(e) => setForm({ ...form, start_date: e.target.value })}
-            className="bg-slate-900 border border-slate-700 rounded-lg px-3 sm:px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm sm:text-base"
-          />
-          <select
-            value={form.frequency}
-            onChange={(e) => setForm({ ...form, frequency: e.target.value })}
-            className="bg-slate-900 border border-slate-700 rounded-lg px-3 sm:px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm sm:text-base"
-          >
+          <input type="number" step="0.01" placeholder="Цена в ₽" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="bg-slate-900 border border-slate-700 rounded-lg px-3 sm:px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm sm:text-base" />
+          <input type="date" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} className="bg-slate-900 border border-slate-700 rounded-lg px-3 sm:px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm sm:text-base" />
+          <select value={form.frequency} onChange={(e) => setForm({ ...form, frequency: e.target.value })} className="bg-slate-900 border border-slate-700 rounded-lg px-3 sm:px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm sm:text-base">
             <option value="monthly">Ежемесячно</option>
             <option value="yearly">Ежегодно</option>
           </select>
-          <select
-            value={form.category}
-            onChange={(e) => setForm({ ...form, category: e.target.value })}
-            className="bg-slate-900 border border-slate-700 rounded-lg px-3 sm:px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm sm:text-base"
-          >
+          <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="bg-slate-900 border border-slate-700 rounded-lg px-3 sm:px-4 py-2 focus:outline-none focus:border-blue-500 text-white text-sm sm:text-base">
             {Object.entries(categories).map(([k, v]) => (<option key={k} value={k}>{v}</option>))}
           </select>
         </div>
-        <button
-          type="submit"
-          className="mt-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-2 rounded-lg transition text-sm sm:text-base"
-        >
-          Добавить
-        </button>
+        <button type="submit" className="mt-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-2 rounded-lg transition text-sm sm:text-base">Добавить</button>
       </form>
-
+      
       <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 sm:p-6 border-b border-slate-700 gap-3">
           <h2 className="text-lg sm:text-xl font-semibold">📋 Мои подписки</h2>
-          <button
-            onClick={exportToExcel}
-            disabled={filteredSubs.length === 0}
-            className="bg-green-600 hover:bg-green-700 disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 rounded-lg transition flex items-center gap-2"
-          >
-            <svg viewBox="0 0 24 24" className="w-4 h-4" fill="currentColor">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
-            </svg>
+          <button onClick={exportToExcel} disabled={filteredSubs.length === 0} className="bg-green-600 hover:bg-green-700 disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 rounded-lg transition flex items-center gap-2">
+            <svg viewBox="0 0 24 24" className="w-4 h-4" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" /></svg>
             Excel
           </button>
         </div>
 
         <div className="p-4 border-b border-slate-700 bg-slate-900/30">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <input
-              type="text"
-              placeholder="🔍 Поиск по названию..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 text-white text-sm"
-            />
-            <select
-              value={filterCategory}
-              onChange={(e) => setFilterCategory(e.target.value)}
-              className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 text-white text-sm"
-            >
+            <input type="text" placeholder="🔍 Поиск по названию..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 text-white text-sm" />
+            <select value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)} className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 text-white text-sm">
               <option value="all">Все категории</option>
               {Object.entries(categories).map(([k, v]) => (<option key={k} value={k}>{v}</option>))}
             </select>
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 text-white text-sm"
-            >
+            <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500 text-white text-sm">
               <option value="date">По дате списания</option>
               <option value="price">По цене (дорогие сначала)</option>
               <option value="name">По названию (А-Я)</option>
             </select>
           </div>
-          {(searchQuery || filterCategory !== 'all') && (
-            <div className="mt-2 text-xs text-slate-400">
-              Найдено: {filteredSubs.length} из {subs.length}
-              <button
-                onClick={() => { setSearchQuery(''); setFilterCategory('all'); }}
-                className="ml-2 text-blue-400 hover:text-blue-300"
-              >
-                Сбросить фильтры
-              </button>
-            </div>
-          )}
         </div>
 
         {filteredSubs.length === 0 ? (
@@ -970,7 +909,7 @@ export default function App() {
           <ul className="divide-y divide-slate-700">
             {filteredSubs.map(sub => {
               const iconData = sub.custom_icon
-                ? { icon: sub.custom_icon, name: sub.name }
+                ? { customIcon: sub.custom_icon, name: sub.name }
                 : getServiceIcon(sub.name.toLowerCase());
 
               if (editingId === sub.id) {
@@ -981,68 +920,36 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => { setIconPickerMode('edit'); setShowIconPicker(true); }}
-                          className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-xl hover:border-blue-500 transition flex-shrink-0 w-12 flex items-center justify-center"
-                          title="Выбрать иконку"
+                          className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 hover:border-blue-500 transition flex-shrink-0 w-12 flex items-center justify-center overflow-hidden"
+                          title="Выбрать логотип"
                         >
-                          {editForm.custom_icon || '🖼️'}
+                          {editForm.custom_icon && !editForm.custom_icon.startsWith('🎬') && !editForm.custom_icon.startsWith('🎵') && !editForm.custom_icon.startsWith('💻') && !editForm.custom_icon.startsWith('🤖') && !editForm.custom_icon.startsWith('☁️') && !editForm.custom_icon.startsWith('🍔') && !editForm.custom_icon.startsWith('📦') ? (
+                            <img
+                              src={getLogoUrl(editForm.custom_icon, 'ffffff')}
+                              alt="icon"
+                              className="w-6 h-6"
+                              onError={(e) => { e.target.style.display = 'none'; e.target.nextSibling.style.display = 'block'; }}
+                            />
+                          ) : null}
+                          <span className={editForm.custom_icon && !editForm.custom_icon.startsWith('🎬') && !editForm.custom_icon.startsWith('🎵') && !editForm.custom_icon.startsWith('💻') && !editForm.custom_icon.startsWith('🤖') && !editForm.custom_icon.startsWith('☁️') && !editForm.custom_icon.startsWith('🍔') && !editForm.custom_icon.startsWith('📦') ? 'hidden' : 'text-xl'}>🖼️</span>
                         </button>
-                        <input
-                          type="text"
-                          value={editForm.name}
-                          onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                          className="flex-1 bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm"
-                          placeholder="Название"
-                        />
+                        <input type="text" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} className="flex-1 bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm" placeholder="Название" />
                       </div>
 
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={editForm.price}
-                        onChange={(e) => setEditForm({ ...editForm, price: parseFloat(e.target.value) })}
-                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm"
-                        placeholder="Цена"
-                      />
-                      <input
-                        type="date"
-                        value={editForm.start_date}
-                        onChange={(e) => setEditForm({ ...editForm, start_date: e.target.value })}
-                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm"
-                      />
-                      <select
-                        value={editForm.frequency}
-                        onChange={(e) => setEditForm({ ...editForm, frequency: e.target.value })}
-                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm"
-                      >
+                      <input type="number" step="0.01" value={editForm.price} onChange={(e) => setEditForm({ ...editForm, price: parseFloat(e.target.value) })} className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm" placeholder="Цена" />
+                      <input type="date" value={editForm.start_date} onChange={(e) => setEditForm({ ...editForm, start_date: e.target.value })} className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm" />
+                      <select value={editForm.frequency} onChange={(e) => setEditForm({ ...editForm, frequency: e.target.value })} className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm">
                         <option value="monthly">Ежемесячно</option>
                         <option value="yearly">Ежегодно</option>
                       </select>
-                      <select
-                        value={editForm.category}
-                        onChange={(e) => setEditForm({ ...editForm, category: e.target.value })}
-                        className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm"
-                      >
+                      <select value={editForm.category} onChange={(e) => setEditForm({ ...editForm, category: e.target.value })} className="bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm">
                         {Object.entries(categories).map(([k, v]) => (<option key={k} value={k}>{v}</option>))}
                       </select>
                     </div>
-                    <div className="text-xs text-slate-400 mb-3">
-                      💡 Следующее списание: <strong>
-                        {editForm.start_date ? calculateNextPayment(editForm.start_date, editForm.frequency) : '—'}
-                      </strong>
-                    </div>
+                    <div className="text-xs text-slate-400 mb-3">💡 Следующее списание: <strong>{editForm.start_date ? calculateNextPayment(editForm.start_date, editForm.frequency) : '—'}</strong></div>
                     <div className="flex gap-2">
-                      <button
-                        onClick={saveEdit}
-                        className="bg-green-600 hover:bg-green-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex-1"
-                      >
-                        💾 Сохранить
-                      </button>
-                      <button
-                        onClick={cancelEdit}
-                        className="bg-slate-600 hover:bg-slate-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex-1"
-                      >
-                        ❌ Отмена
-                      </button>
+                      <button onClick={saveEdit} className="bg-green-600 hover:bg-green-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex-1">💾 Сохранить</button>
+                      <button onClick={cancelEdit} className="bg-slate-600 hover:bg-slate-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex-1">❌ Отмена</button>
                     </div>
                   </li>
                 );
@@ -1051,9 +958,7 @@ export default function App() {
               return (
                 <li key={sub.id} className="p-3 sm:p-4 hover:bg-slate-700/50 transition">
                   <div className="flex items-start gap-3">
-                    <div className="flex-shrink-0 w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center bg-slate-900 rounded-lg text-2xl">
-                      {iconData.icon}
-                    </div>
+                    <SubscriptionIcon sub={sub} size="md" />
                     <div className="flex-1 min-w-0">
                       <div className="font-semibold text-white text-sm sm:text-base truncate">{sub.name}</div>
                       <div className="text-xs sm:text-sm text-slate-400 mt-1">
@@ -1064,18 +969,8 @@ export default function App() {
                     <div className="flex-shrink-0 text-right">
                       <div className="text-lg sm:text-xl font-bold text-white whitespace-nowrap">{sub.price} ₽</div>
                       <div className="flex gap-1 sm:gap-2 mt-2 justify-end">
-                        <button
-                          onClick={() => startEdit(sub)}
-                          className="text-blue-400 hover:text-blue-300 text-xs sm:text-sm font-medium px-2 sm:px-3 py-1 rounded hover:bg-blue-400/10 transition"
-                        >
-                          ✏️
-                        </button>
-                        <button
-                          onClick={() => deleteSub(sub.id)}
-                          className="text-red-400 hover:text-red-300 text-xs sm:text-sm font-medium px-2 sm:px-3 py-1 rounded hover:bg-red-400/10 transition"
-                        >
-                          🗑️
-                        </button>
+                        <button onClick={() => startEdit(sub)} className="text-blue-400 hover:text-blue-300 text-xs sm:text-sm font-medium px-2 sm:px-3 py-1 rounded hover:bg-blue-400/10 transition">✏️</button>
+                        <button onClick={() => deleteSub(sub.id)} className="text-red-400 hover:text-red-300 text-xs sm:text-sm font-medium px-2 sm:px-3 py-1 rounded hover:bg-red-400/10 transition">🗑️</button>
                       </div>
                     </div>
                   </div>
