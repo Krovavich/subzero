@@ -18,11 +18,8 @@ function calculateNextPayment(startDate, frequency) {
   return date.toISOString().split('T')[0];
 }
 
+// Компонент иконки подписки — работает с Google Favicons (domain)
 function SubscriptionIcon({ sub, size = 'md' }) {
-  const iconData = sub.custom_icon
-    ? { customIcon: sub.custom_icon }
-    : getServiceIcon(sub.name.toLowerCase());
-
   const sizeClasses = {
     sm: 'w-8 h-8 text-sm',
     md: 'w-10 h-10 sm:w-12 sm:h-12 text-xl sm:text-2xl',
@@ -30,12 +27,36 @@ function SubscriptionIcon({ sub, size = 'md' }) {
   };
   const imgSize = size === 'sm' ? 'w-5 h-5' : size === 'lg' ? 'w-10 h-10' : 'w-7 h-7 sm:w-8 sm:h-8';
 
-  if (iconData.slug) {
+  let url = null;
+  let emoji = null;
+  let fallbackColor = '#64748B';
+
+  if (sub.custom_icon) {
+    // custom_icon = ключ сервиса из галереи (например 'yandex', 'tricolor')
+    const byKey = getLogoUrl(sub.custom_icon);
+    if (byKey) {
+      url = byKey;
+    } else {
+      emoji = sub.custom_icon; // эмодзи категории
+    }
+  } else {
+    const iconData = getServiceIcon(sub.name.toLowerCase());
+    fallbackColor = iconData.color || '#64748B';
+    if (iconData.domain) {
+      url = `https://www.google.com/s2/favicons?domain=${iconData.domain}&sz=128`;
+    } else if (iconData.icon) {
+      emoji = iconData.icon;
+    }
+  }
+
+  const fallbackChar = (sub.name || '?').charAt(0).toUpperCase();
+
+  if (url) {
     return (
       <div className={`${sizeClasses[size]} flex items-center justify-center bg-slate-900 rounded-lg overflow-hidden`}>
         <img
-          src={getLogoUrl(iconData.slug, iconData.color)}
-          alt={iconData.name}
+          src={url}
+          alt={sub.name}
           className={imgSize}
           loading="lazy"
           onError={(e) => {
@@ -45,25 +66,30 @@ function SubscriptionIcon({ sub, size = 'md' }) {
         />
         <span
           className="hidden items-center justify-center w-7 h-7 rounded-full text-white font-bold text-sm"
-          style={{ backgroundColor: iconData.color || '#64748B' }}
+          style={{ backgroundColor: fallbackColor }}
         >
-          {iconData.name.charAt(0).toUpperCase()}
+          {fallbackChar}
         </span>
       </div>
     );
   }
 
-  if (iconData.customIcon) {
+  if (emoji) {
     return (
       <div className={`${sizeClasses[size]} flex items-center justify-center bg-slate-900 rounded-lg`}>
-        <span className="text-2xl">{iconData.customIcon}</span>
+        <span className="text-2xl">{emoji}</span>
       </div>
     );
   }
 
   return (
     <div className={`${sizeClasses[size]} flex items-center justify-center bg-slate-900 rounded-lg`}>
-      <span>{iconData.icon}</span>
+      <span
+        className="flex items-center justify-center w-7 h-7 rounded-full text-white font-bold text-sm"
+        style={{ backgroundColor: fallbackColor }}
+      >
+        {fallbackChar}
+      </span>
     </div>
   );
 }
@@ -409,6 +435,7 @@ export default function App() {
   const isOverBudget = monthlyBudget && stats.monthly > parseFloat(monthlyBudget);
   const isNearBudget = monthlyBudget && budgetPercent >= 80 && !isOverBudget;
 
+  // Галерея иконок — передаёт icon.key (не slug)
   const IconPicker = ({ onSelect, currentIcon }) => {
     const [searchIcon, setSearchIcon] = useState('');
     const filteredLogos = allLogos.filter(icon =>
@@ -437,9 +464,9 @@ export default function App() {
                 {filteredLogos.map((icon) => (
                   <button
                     key={icon.key}
-                    onClick={() => { onSelect(icon.slug); setShowIconPicker(false); }}
+                    onClick={() => { onSelect(icon.key); setShowIconPicker(false); }}
                     className={`flex flex-col items-center p-2 rounded-lg transition ${
-                      currentIcon === icon.slug ? 'bg-blue-600 border-2 border-blue-400' : 'bg-slate-700 hover:bg-slate-600 border-2 border-transparent'
+                      currentIcon === icon.key ? 'bg-blue-600 border-2 border-blue-400' : 'bg-slate-700 hover:bg-slate-600 border-2 border-transparent'
                     }`}
                     title={icon.name}
                   >
@@ -771,6 +798,7 @@ export default function App() {
         </div>
       )}
 
+      {/* Скрытая карточка для генерации картинки — с SubscriptionIcon */}
       <div ref={shareCardRef} className="fixed left-[-9999px] top-0 w-[600px] bg-slate-900 p-8 rounded-2xl" style={{ fontFamily: 'system-ui, sans-serif' }}>
         <div className="text-center mb-6">
           <div className="text-3xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent mb-2">SubZero</div>
@@ -798,6 +826,7 @@ export default function App() {
         </div>
       </div>
 
+      {/* Форма добавления */}
       <form onSubmit={addSub} className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700 mb-6 sm:mb-8">
         <h2 className="text-lg sm:text-xl font-semibold mb-4">➕ Добавить подписку</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -809,7 +838,7 @@ export default function App() {
               title="Выбрать логотип"
             >
               {form.custom_icon ? (
-                <img src={getLogoUrl(form.custom_icon, 'ffffff')} alt="icon" className="w-6 h-6" onError={(e) => { e.target.style.display = 'none'; if (e.target.nextSibling) e.target.nextSibling.style.display = 'block'; }} />
+                <img src={getLogoUrl(form.custom_icon)} alt="icon" className="w-6 h-6" onError={(e) => { e.target.style.display = 'none'; if (e.target.nextSibling) e.target.nextSibling.style.display = 'block'; }} />
               ) : null}
               <span className={form.custom_icon ? 'hidden' : 'text-xl'}>🖼️</span>
             </button>
@@ -834,6 +863,7 @@ export default function App() {
         <button type="submit" className="mt-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-2 rounded-lg transition text-sm sm:text-base">Добавить</button>
       </form>
 
+      {/* Список подписок */}
       <div className="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 sm:p-6 border-b border-slate-700 gap-3">
           <h2 className="text-lg sm:text-xl font-semibold">📋 Мои подписки</h2>
@@ -879,7 +909,7 @@ export default function App() {
                           title="Выбрать логотип"
                         >
                           {editForm.custom_icon ? (
-                            <img src={getLogoUrl(editForm.custom_icon, 'ffffff')} alt="icon" className="w-6 h-6" onError={(e) => { e.target.style.display = 'none'; if (e.target.nextSibling) e.target.nextSibling.style.display = 'block'; }} />
+                            <img src={getLogoUrl(editForm.custom_icon)} alt="icon" className="w-6 h-6" onError={(e) => { e.target.style.display = 'none'; if (e.target.nextSibling) e.target.nextSibling.style.display = 'block'; }} />
                           ) : null}
                           <span className={editForm.custom_icon ? 'hidden' : 'text-xl'}>🖼️</span>
                         </button>
