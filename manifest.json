@@ -2,22 +2,23 @@
   "name": "SubZero — Трекер подписок",
   "short_name": "SubZero",
   "description": "Ноль рублей на забытые подписки. Отслеживай расходы, получай уведомления, экономь.",
-  "start_url": "/",
+  "start_url": "/subzero/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0f172a",
   "theme_color": "#3b82f6",
   "lang": "ru",
   "categories": ["finance", "productivity"],
+  "scope": "/subzero/",
   "icons": [
     {
-      "src": "/icon-192.png",
+      "src": "/subzero/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/icon-512.png",
+      "src": "/subzero/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
