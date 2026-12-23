@@ -1,10 +1,8 @@
-const CACHE_NAME = 'subzero-v2';
+const CACHE_NAME = 'subzero-v3';
 const ASSETS_TO_CACHE = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-  '/icon-192.png',
-  '/icon-512.png'
+  '/subzero/',
+  '/subzero/index.html',
+  '/subzero/manifest.json'
 ];
 
 // Установка — кэшируем основные файлы
@@ -31,7 +29,7 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Запрос — сначала кэш, потом сеть (offline-first)
+// Запрос — сначала кэш, потом сеть
 self.addEventListener('fetch', (event) => {
   // Не кэшируем API-запросы и внешние ресурсы
   if (event.request.url.includes('/api/') || 
@@ -55,8 +53,7 @@ self.addEventListener('fetch', (event) => {
         });
         return fetchResponse;
       }).catch(() => {
-        // Если сеть недоступна и в кэше нет — возвращаем index.html
-        return caches.match('/index.html');
+        return caches.match('/subzero/index.html');
       });
     })
   );
