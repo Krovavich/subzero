@@ -1,0 +1,16 @@
+name: Daily subscription reminders
+
+on:
+  schedule:
+    - cron: '0 6 * * *'       # 6:00 UTC = 9:00 МСК
+  workflow_dispatch:
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger check_notifications
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 120 \
+            https://subzero-backend-2syw.onrender.com/check_notifications)
+          echo "check_notifications ответил: $code"
