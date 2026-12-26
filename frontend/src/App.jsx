@@ -6,7 +6,7 @@ import Login from './Login';
 import * as XLSX from 'xlsx';
 import html2canvas from 'html2canvas';
 
-const API = 'https://subzero-production-e39e3fe3.up.railway.app/api';
+const API = 'https://subzero-backend-2syw.onrender.com/api';
 
 function calculateNextPayment(startDate, frequency) {
   const date = new Date(startDate);
