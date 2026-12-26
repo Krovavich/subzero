@@ -1,4 +1,4 @@
-const CACHE_NAME = 'subzero-v3';
+const CACHE_NAME = 'subzero-v5';
 const ASSETS_TO_CACHE = [
   '/subzero/',
   '/subzero/index.html',
