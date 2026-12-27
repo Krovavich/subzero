@@ -1,60 +1,68 @@
-const CACHE_NAME = 'subzero-v5';
-const ASSETS_TO_CACHE = [
-  '/subzero/',
-  '/subzero/index.html',
-  '/subzero/manifest.json'
-];
+const CACHE_NAME = 'subzero-v6';
 
-// Установка — кэшируем основные файлы
+// При установке кэшируем только иконку/манифест (статика без хэшей)
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE).catch((err) => {
-        console.warn('Не удалось закэшировать все файлы:', err);
-      });
-    })
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.addAll(['/subzero/manifest.json', '/subzero/icon-192.png', '/subzero/icon-512.png'])
+        .catch(() => {})
+    )
   );
   self.skipWaiting();
 });
 
-// Активация — удаляем старые кэши
+// При активации удаляем ВСЕ старые кэши (важно для будущих деплоев)
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
-      );
-    })
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    )
   );
   self.clients.claim();
 });
 
-// Запрос — сначала кэш, потом сеть
 self.addEventListener('fetch', (event) => {
-  // Не кэшируем API-запросы и внешние ресурсы
-  if (event.request.url.includes('/api/') || 
-      event.request.url.includes('supabase') ||
-      event.request.url.includes('railway') ||
-      event.request.url.includes('google.com/s2')) {
+  const url = new URL(event.request.url);
+
+  // API и внешние ресурсы — не трогаем кэш вообще (всегда сеть)
+  if (
+    url.hostname.includes('render.com') ||
+    url.hostname.includes('supabase') ||
+    url.hostname.includes('railway') ||
+    url.hostname.includes('google.com')
+  ) {
     return;
   }
 
+  // Навигация и HTML — NETWORK-FIRST (всегда свежий index.html → свежий бандл)
+  if (
+    event.request.mode === 'navigate' ||
+    url.pathname.endsWith('/') ||
+    url.pathname.endsWith('.html')
+  ) {
+    event.respondWith(
+      fetch(event.request)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
+          return res;
+        })
+        .catch(() =>
+          caches.match(event.request).then((r) => r || caches.match('/subzero/index.html'))
+        )
+    );
+    return;
+  }
+
+  // JS/CSS/картинки (с хэшами в имени) — CACHE-FIRST (новый деплой = новый хэш = сам обновится)
   event.respondWith(
-    caches.match(event.request).then((response) => {
-      if (response) return response;
-      
-      return fetch(event.request).then((fetchResponse) => {
-        if (!fetchResponse || fetchResponse.status !== 200) {
-          return fetchResponse;
-        }
-        const responseToCache = fetchResponse.clone();
-        caches.open(CACHE_NAME).then((cache) => {
-          cache.put(event.request, responseToCache);
-        });
-        return fetchResponse;
-      }).catch(() => {
-        return caches.match('/subzero/index.html');
-      });
-    })
+    caches.match(event.request).then((cached) =>
+      cached ||
+      fetch(event.request).then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
+        return res;
+      })
+    )
   );
 });
