@@ -546,7 +546,7 @@ export default function App() {
         </div>
       )}
 
-      <header className="mb-6 sm:mb-8 flex justify-between items-start">
+      <header className="mb-6 sm:mb-8 flex justify-between items-start pt-[env(safe-area-inset-top)]">
         <div>
           <h1 className="text-3xl sm:text-4xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">SubZero</h1>
           <p className="text-slate-400 mt-2 text-sm sm:text-base">Ноль рублей на забытые подписки</p>

@@ -182,3 +182,7 @@
     border-right-color: var(--border);
   }
 }
+/* Safe area для iPhone с челкой */
+#root {
+  padding-top: env(safe-area-inset-top);
+}
