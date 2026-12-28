@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { createClient } from '@supabase/supabase-js';
 
-// Твои ключи из Supabase → Settings → API
 const SUPABASE_URL = 'https://ivflfxkjtrbfentjlkrb.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_2NmqWTTftqpN3H1Ds2DnsQ_BUWAf...'; // sb_publishable_2NmqWTTFtqpN3H1Ds2DnsQ_BUWAf3NY
+const SUPABASE_ANON_KEY = 'sb_publishable_2NmqWTTFtqpN3H1Ds2DnsQ_BUWAf3NY';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -19,26 +18,21 @@ function App() {
   const [benchmark, setBenchmark] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Для формы входа
   const [email, setEmail] = useState('');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
 
-  // Слушаем сессию
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user ?? null);
     });
-
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
     });
-
     return () => subscription.unsubscribe();
   }, []);
 
-  // Загрузка данных
   useEffect(() => {
     if (user) {
       setIsLoading(true);
@@ -113,27 +107,18 @@ function App() {
     }
   };
 
-  // 🔑 Magic Link вход
   const handleMagicLink = async (e) => {
     e.preventDefault();
     setError('');
     setSent(false);
     setSending(true);
-
     const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: {
-        emailRedirectTo: 'https://krovavich.github.io/subzero/'
-      }
+      options: { emailRedirectTo: 'https://krovavich.github.io/subzero/' }
     });
-
     setSending(false);
-
-    if (error) {
-      setError(error.message);
-    } else {
-      setSent(true);
-    }
+    if (error) setError(error.message);
+    else setSent(true);
   };
 
   const handleLogout = async () => {
@@ -149,9 +134,7 @@ function App() {
     const date = form.date.value;
     const frequency = form.frequency.value;
     const category = form.category.value;
-
     if (!name || !price || !date) return;
-
     try {
       const headers = await getAuthHeaders();
       await fetch(`${API}/subscriptions`, {
@@ -176,7 +159,13 @@ function App() {
     }
   };
 
-  // ====== ЭКРАН ВХОДА ======
+  const formatDate = (dateStr) => {
+    if (!dateStr) return '';
+    const d = new Date(dateStr);
+    return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+  };
+
+  // ===== ЭКРАН ВХОДА =====
   if (!user) {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4 pt-[env(safe-area-inset-top)]">
@@ -205,13 +194,11 @@ function App() {
                 required
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
               />
-
               {error && (
                 <div className="bg-red-900/30 border border-red-700 rounded-lg p-3 text-red-300 text-sm">
                   {error}
                 </div>
               )}
-
               <button
                 type="submit"
                 disabled={sending}
@@ -219,7 +206,6 @@ function App() {
               >
                 {sending ? 'Отправка...' : 'Войти через почту'}
               </button>
-
               <p className="text-xs text-slate-500 text-center">
                 Мы отправим ссылку для входа на твой email
               </p>
@@ -230,7 +216,7 @@ function App() {
     );
   }
 
-  // ====== ГЛАВНЫЙ ЭКРАН ======
+  // ===== ГЛАВНЫЙ ЭКРАН =====
   return (
     <div className="min-h-screen bg-slate-900 text-white pt-[env(safe-area-inset-top)]">
       <div className="max-w-5xl mx-auto p-3 sm:p-6">
@@ -243,7 +229,6 @@ function App() {
             <p className="text-slate-400 mt-1">Ноль рублей на забытые подписки</p>
             <p className="text-slate-500 text-sm">{user.email}</p>
           </div>
-
           <div className="flex flex-wrap gap-2">
             <button className="px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 text-sm">
               👥 Сравнение
@@ -286,7 +271,7 @@ function App() {
               <div className="text-slate-400 text-xs sm:text-sm">В год</div>
               <div className="text-2xl sm:text-3xl font-bold text-white mt-2">{stats.yearly?.toLocaleString() || 0} ₽</div>
             </div>
-            <div className="bg-slate-800 rounded-xl p-4 sm:6 border border-slate-700">
+            <div className="bg-slate-800 rounded-xl p-4 sm:p-6 border border-slate-700">
               <div className="text-slate-400 text-xs sm:text-sm">Активных подписок</div>
               <div className="text-2xl sm:text-3xl font-bold text-white mt-2">{stats.count || 0}</div>
             </div>
@@ -384,7 +369,7 @@ function App() {
                   <div>
                     <div className="font-semibold">{sub.name}</div>
                     <div className="text-sm text-slate-400">
-                      {sub.price?.toLocaleString()} ₽ • {sub.next_billing_date || ''} • {sub.category || 'Другое'}
+                      {sub.price?.toLocaleString()} ₽ • {formatDate(sub.next_billing_date)} • {sub.category || 'Другое'}
                     </div>
                   </div>
                   <button onClick={() => deleteSubscription(sub.id)} className="text-red-400 hover:text-red-300 p-2">🗑️</button>
