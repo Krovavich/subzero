@@ -2,12 +2,8 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  background: #0f172a;
-  color: #f1f5f9;
-  font-family: system-ui, -apple-system, sans-serif;
-  margin: 0;
-}html { color-scheme: dark; }
+html { color-scheme: dark; }
+body { background: #0f172a; }
 ::selection { background: #3b82f6; color: #fff; }
 
 * { scrollbar-width: thin; scrollbar-color: #334155 #0f172a; }
@@ -24,4 +20,28 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.7); }
     radial-gradient(600px 300px at 15% 0%, rgba(59,130,246,.18), transparent 60%),
     radial-gradient(700px 350px at 85% 10%, rgba(139,92,246,.16), transparent 60%),
     radial-gradient(500px 300px at 50% 100%, rgba(236,72,153,.10), transparent 60%);
+}
+
+@keyframes cardIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.card-in { animation: cardIn .45s cubic-bezier(.22,.9,.3,1) both; }
+
+@keyframes drawerIn { from { transform: translateX(24px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+.drawer-in { animation: drawerIn .28s cubic-bezier(.22,.9,.3,1) both; }
+
+@keyframes toastIn { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+.toast-in { animation: toastIn .25s ease-out both; }
+
+@keyframes bannerGlow {
+  0%, 100% { box-shadow: 0 8px 30px rgba(217,70,239,.25); }
+  50% { box-shadow: 0 8px 42px rgba(236,72,153,.45); }
+}
+.ai-banner { animation: bannerGlow 3.2s ease-in-out infinite; }
+
+.donut-seg { transition: stroke-dasharray .7s cubic-bezier(.22,.9,.3,1), stroke-dashoffset .7s cubic-bezier(.22,.9,.3,1); }
+.grip { cursor: grab; }
+.grip:active { cursor: grabbing; }
+
+@media (prefers-reduced-motion: reduce) {
+  .card-in, .drawer-in, .toast-in, .ai-banner { animation: none; }
+  .donut-seg { transition: none; }
 }
