@@ -17,6 +17,11 @@ const ORDER_KEY = 'subzero_order_v1';
 const fmt = new Intl.NumberFormat('ru-RU');
 const PALETTE = ['#3b82f6', '#8b5cf6', '#ec4899', '#22d3ee', '#f59e0b', '#84cc16', '#ef4444', '#22c55e'];
 
+/* Дата может лежать в колонке с любым из этих имён — читаем и пишем все */
+const DATE_KEYS = ['next_billing_date', 'next_payment_date', 'billing_date', 'next_payment', 'next_date', 'date'];
+const subDate = (s) => { for (const k of DATE_KEYS) { const v = s?.[k]; if (v) return String(v).slice(0, 10); } return ''; };
+const datePayload = (d) => DATE_KEYS.reduce((o, k) => (o[k] = d, o), {});
+
 const CATEGORIES = {
   streaming: { label: 'Стриминг', emoji: '🎬', color: '#ec4899' },
   software:  { label: 'Софт',     emoji: '💻', color: '#3b82f6' },
@@ -37,7 +42,7 @@ const daysUntil = (s) => { if (!s) return null; const d = new Date(s); const n =
 const daysInMonth = (y, m) => new Date(y, m + 1, 0).getDate();
 
 function occurrences(sub, y, m) {
-  const a = new Date(sub.next_billing_date);
+  const a = new Date(subDate(sub));
   if (isNaN(a)) return [];
   const dim = daysInMonth(y, m);
   const day = Math.min(a.getDate(), dim);
@@ -88,7 +93,6 @@ const monthInfo = (c) => {
   return { prev, curr, pct, tone: pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat' };
 };
 
-/* ---------- звук ---------- */
 let AC = null, MUTED = false;
 const ac = () => { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {} } if (AC && AC.state === 'suspended') AC.resume(); return AC; };
 const tone = (f, t0, dur, type = 'sine', g = 0.045) => {
@@ -109,7 +113,6 @@ const sfx = {
   unlock: () => { tone(523, 0, 0.1); tone(659, 0.1, 0.1); tone(784, 0.2, 0.18); },
 };
 
-/* ---------- конфетти ---------- */
 function fireConfetti() {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const cv = document.createElement('canvas');
@@ -118,13 +121,9 @@ function fireConfetti() {
   document.body.appendChild(cv);
   const ctx = cv.getContext('2d');
   const P = Array.from({ length: 110 }, () => ({
-    x: cv.width / 2 + (Math.random() - 0.5) * 160,
-    y: cv.height * 0.28,
-    vx: (Math.random() - 0.5) * 9,
-    vy: -Math.random() * 9 - 3,
-    s: Math.random() * 7 + 4,
-    r: Math.random() * Math.PI,
-    vr: (Math.random() - 0.5) * 0.3,
+    x: cv.width / 2 + (Math.random() - 0.5) * 160, y: cv.height * 0.28,
+    vx: (Math.random() - 0.5) * 9, vy: -Math.random() * 9 - 3,
+    s: Math.random() * 7 + 4, r: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.3,
     c: PALETTE[Math.floor(Math.random() * PALETTE.length)],
   }));
   const t0 = performance.now();
@@ -143,7 +142,6 @@ function fireConfetti() {
   requestAnimationFrame(loop);
 }
 
-/* ---------- логотипы ---------- */
 const DOMAINS = {
   'netflix': 'netflix.com', 'youtube': 'youtube.com', 'spotify': 'spotify.com', 'apple': 'apple.com', 'icloud': 'icloud.com',
   'яндекс': 'yandex.ru', 'yandex': 'yandex.ru', 'кинопоиск': 'kinopoisk.ru', 'okko': 'okko.tv', 'иви': 'ivi.ru', 'ivi': 'ivi.ru',
@@ -171,7 +169,6 @@ function ServiceLogo({ name, category, size = 36 }) {
   return <div className="flex shrink-0 items-center justify-center rounded-lg font-bold text-white" style={{ width: size, height: size, background: `linear-gradient(135deg, ${info.color}, #1e293b)`, fontSize: size * 0.42 }}>{(name || '?')[0].toUpperCase()}</div>;
 }
 
-/* ---------- примитивы ---------- */
 function Toggle({ checked, onChange, label }) {
   return (
     <button type="button" onClick={() => { sfx.click(); onChange(!checked); }}
@@ -226,8 +223,7 @@ function Ring({ value, size = 92, label }) {
       <svg viewBox="0 0 100 100" className="-rotate-90" style={{ width: size, height: size }}>
         <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor={col} /><stop offset="100%" stopColor="#8b5cf6" /></linearGradient></defs>
         <circle cx="50" cy="50" r={R} fill="none" stroke="#1e293b" strokeWidth="10" />
-        <circle cx="50" cy="50" r={R} fill="none" stroke={`url(#${id})`} strokeWidth="10" strokeLinecap="round"
-          strokeDasharray={`${(value / 100) * C} ${C}`} className="donut-seg" />
+        <circle cx="50" cy="50" r={R} fill="none" stroke={`url(#${id})`} strokeWidth="10" strokeLinecap="round" strokeDasharray={`${(value / 100) * C} ${C}`} className="donut-seg" />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <div className="text-xl font-bold tabular-nums text-white">{Math.round(value)}</div>
@@ -315,7 +311,6 @@ function Bars({ months, m }) {
   );
 }
 
-/* ---------- AI ---------- */
 function buildAnalysis(subs, m, bench) {
   const cards = []; let saving = 0; let score = 100;
   const total = subs.reduce((a, s) => a + monthlyEq(s), 0);
@@ -340,13 +335,15 @@ function buildAnalysis(subs, m, bench) {
   });
   if (bench && bench.p75 !== null && bench.you > bench.p75) {
     score -= 8;
-    cards.push({ icon: '📊', tone: 'warn', title: 'Вы выше 75% участников', body: `Ваши ${m(bench.you)}/мес больше, чем у трёх из четырёх пользователей сообщества.Medianа — ${m(bench.median)}. Загляните в симулятор: он покажет, что даст отказ от лишних сервисов.` });
+    cards.push({ icon: '📊', tone: 'warn', title: 'Вы выше 75% участников', body: `Ваши ${m(bench.you)}/мес больше, чем у трёх из четырёх пользователей сообщества. Медиана — ${m(bench.median)}. Загляните в симулятор: он покажет, что даст отказ от лишних сервисов.` });
   }
-  const soon = subs.map((s) => ({ ...s, d: daysUntil(s.next_billing_date) })).filter((s) => s.d !== null && s.d >= 0 && s.d <= 7).sort((a, b) => a.d - b.d);
+  const soon = subs.map((s) => ({ ...s, d: daysUntil(subDate(s)) })).filter((s) => s.d !== null && s.d >= 0 && s.d <= 7).sort((a, b) => a.d - b.d);
   if (soon.length) {
     const t = soon.reduce((a, s) => a + (s.price || 0), 0);
-    cards.push({ icon: '⏰', tone: 'danger', title: `Списания за 7 дней: ${m(t)}`, body: soon.map((s) => `${s.name} — ${formatDate(s.next_billing_date)} (${s.d === 0 ? 'сегодня' : s.d + ' дн.'})`).join(' · ') });
+    cards.push({ icon: '⏰', tone: 'danger', title: `Списания за 7 дней: ${m(t)}`, body: soon.map((s) => `${s.name} — ${formatDate(subDate(s))} (${s.d === 0 ? 'сегодня' : s.d + ' дн.'})`).join(' · ') });
   }
+  const noDate = subs.filter((s) => !subDate(s));
+  if (noDate.length) cards.push({ icon: '🗓️', tone: 'info', title: `Без даты списания: ${noDate.length}`, body: `У «${noDate.map((s) => s.name).join(', ')}» не указана дата. Откройте подписку и задайте дату — тогда календарь и напоминания заработают для неё.` });
   if (!cards.length && subs.length) cards.push({ icon: '✅', tone: 'good', title: 'Явных утечек нет', body: `${subs.length} подписок, ${m(total)}/мес. Дубликатов и перекосов не найдено.` });
   return { cards, saving: Math.round(saving), score: Math.max(35, Math.min(100, score)) };
 }
@@ -548,7 +545,7 @@ export default function App() {
   const commitUpdate = async (id, patch, msg, withUndo = true) => {
     const prev = subs.find((s) => s.id === id);
     if (!prev) return;
-    const payload = { name: prev.name, price: prev.price, next_billing_date: prev.next_billing_date, frequency: prev.frequency, category: prev.category, ...patch };
+    const payload = { name: prev.name, price: prev.price, frequency: prev.frequency, category: prev.category, ...datePayload(subDate(prev)), ...patch };
     setSubs((p) => p.map((s) => (s.id === id ? { ...s, ...patch } : s)));
     try {
       const h = await getAuthHeaders();
@@ -559,7 +556,10 @@ export default function App() {
         const c = await fetch(`${API}/subscriptions`, { method: 'POST', headers: h, body: JSON.stringify(payload) });
         if (!c.ok) throw new Error();
       }
-      if (msg) { showToast(msg, 'success', withUndo ? () => { sfx.undo(); commitUpdate(id, { next_billing_date: prev.next_billing_date, name: prev.name, price: prev.price, frequency: prev.frequency, category: prev.category }, null, false); } : null); sfx.success(); }
+      if (msg) {
+        showToast(msg, 'success', withUndo ? () => { sfx.undo(); commitUpdate(id, { name: prev.name, price: prev.price, frequency: prev.frequency, category: prev.category, ...datePayload(subDate(prev)) }, null, false); } : null);
+        sfx.success();
+      }
       loadCore(false);
     } catch {
       setSubs((p) => p.map((s) => (s.id === id ? prev : s)));
@@ -571,7 +571,7 @@ export default function App() {
     e.preventDefault();
     const price = parseFloat(form.price);
     if (!form.name.trim() || !price || !form.date) return;
-    const payload = { name: form.name.trim(), price, next_billing_date: form.date, frequency: form.frequency, category: form.category };
+    const payload = { name: form.name.trim(), price, frequency: form.frequency, category: form.category, ...datePayload(form.date) };
     const temp = { id: `tmp_${Date.now()}`, ...payload };
     setSubs((p) => [temp, ...p]);
     setForm({ name: '', price: '', date: '', frequency: 'monthly', category: prefs.defaultCat });
@@ -615,22 +615,23 @@ export default function App() {
   };
 
   const rollover = (sub) => {
-    const next = addPeriod(sub.next_billing_date, sub.frequency);
-    commitUpdate(sub.id, { next_billing_date: next }, `«${sub.name}»: списание перенесено на ${formatDate(next)}`);
+    const base = subDate(sub) || iso(new Date());
+    const next = addPeriod(base, sub.frequency);
+    commitUpdate(sub.id, datePayload(next), `«${sub.name}»: списание перенесено на ${formatDate(next)}`);
   };
 
   const openDetail = (id) => { setDetailId(id); setEditing(false); setDrawer('detail'); };
   const detailSub = subs.find((s) => s.id === detailId) || null;
   const startEdit = () => {
     if (!detailSub) return;
-    setEditForm({ name: detailSub.name || '', price: String(detailSub.price ?? ''), date: (detailSub.next_billing_date || '').slice(0, 10), frequency: detailSub.frequency || 'monthly', category: detailSub.category || 'other' });
+    setEditForm({ name: detailSub.name || '', price: String(detailSub.price ?? ''), date: subDate(detailSub), frequency: detailSub.frequency || 'monthly', category: detailSub.category || 'other' });
     setEditing(true);
   };
   const saveEdit = (e) => {
     e.preventDefault();
     if (!detailSub || !editForm) return;
-    const payload = { name: editForm.name.trim(), price: parseFloat(editForm.price), next_billing_date: editForm.date, frequency: editForm.frequency, category: editForm.category };
-    if (!payload.name || !payload.price || !payload.date) return;
+    const payload = { name: editForm.name.trim(), price: parseFloat(editForm.price), frequency: editForm.frequency, category: editForm.category, ...datePayload(editForm.date) };
+    if (!payload.name || !payload.price || !editForm.date) { showToast('Укажите название, цену и дату списания', 'error'); return; }
     setEditing(false);
     commitUpdate(detailSub.id, payload, 'Подписка обновлена');
   };
@@ -650,14 +651,14 @@ export default function App() {
 
   const exportCSV = () => {
     const rows = [['Название', 'Цена', 'Период', 'Категория', 'Дата списания']];
-    subs.forEach((s) => rows.push([s.name, s.price, FREQ[s.frequency] || s.frequency, catInfo(s.category).label, formatDate(s.next_billing_date)]));
+    subs.forEach((s) => rows.push([s.name, s.price, FREQ[s.frequency] || s.frequency, catInfo(s.category).label, formatDate(subDate(s))]));
     const csv = '\uFEFF' + rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a'); a.href = url; a.download = 'subzero.csv'; a.click(); URL.revokeObjectURL(url);
     showToast('Файл для Excel скачан', 'success');
   };
   const exportJSON = () => {
-    const data = { app: 'SubZero', exported: new Date().toISOString(), subscriptions: subs.map(({ name, price, next_billing_date, frequency, category }) => ({ name, price, next_billing_date, frequency, category })) };
+    const data = { app: 'SubZero', exported: new Date().toISOString(), subscriptions: subs.map(({ name, price, frequency, category }) => ({ name, price, frequency, category, next_billing_date: subDate({ name, price, frequency, category }) })) };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
     const a = document.createElement('a'); a.href = url; a.download = 'subzero-backup.json'; a.click(); URL.revokeObjectURL(url);
     showToast('Резервная копия скачана', 'success');
@@ -670,16 +671,16 @@ export default function App() {
       const parsed = JSON.parse(await file.text());
       const list = Array.isArray(parsed) ? parsed : parsed.subscriptions;
       if (!Array.isArray(list)) throw new Error();
-      const valid = list.filter((x) => x && x.name && Number(x.price) > 0 && x.next_billing_date);
-      const fresh = valid.filter((x) => !subs.some((s) => s.name === x.name && Number(s.price) === Number(x.price) && s.next_billing_date === x.next_billing_date));
+      const valid = list.filter((x) => x && x.name && Number(x.price) > 0 && subDate(x));
+      const fresh = valid.filter((x) => !subs.some((s) => s.name === x.name && Number(s.price) === Number(x.price) && subDate(s) === subDate(x)));
       if (!fresh.length) { showToast('Новых подписок в файле нет', 'info'); return; }
       const h = await getAuthHeaders();
-      const res = await Promise.allSettled(fresh.map((x) => fetch(`${API}/subscriptions`, { method: 'POST', headers: h, body: JSON.stringify({ name: x.name, price: Number(x.price), next_billing_date: x.next_billing_date, frequency: x.frequency || 'monthly', category: x.category || 'other' }) })));
+      const res = await Promise.allSettled(fresh.map((x) => fetch(`${API}/subscriptions`, { method: 'POST', headers: h, body: JSON.stringify({ name: x.name, price: Number(x.price), frequency: x.frequency || 'monthly', category: x.category || 'other', ...datePayload(subDate(x)) }) })));
       const ok = res.filter((r) => r.status === 'fulfilled' && r.value.ok).length;
       showToast(`Импортировано: ${ok} из ${fresh.length}`, ok ? 'success' : 'error');
       if (ok) { sfx.success(); fireConfetti(); }
       loadCore(false);
-    } catch { showToast('Не удалось прочитать файл备份', 'error'); }
+    } catch { showToast('Не удалось прочитать файл', 'error'); }
   };
 
   const orderIndex = useMemo(() => { const m = {}; manualOrder.forEach((id, i) => { m[id] = i; }); return m; }, [manualOrder]);
@@ -687,7 +688,7 @@ export default function App() {
     let l = [...subs];
     if (query.trim()) l = l.filter((s) => (s.name || '').toLowerCase().includes(query.trim().toLowerCase()));
     if (filterCat !== 'all') l = l.filter((s) => (s.category || 'other') === filterCat);
-    if (sortBy === 'date') l.sort((a, b) => new Date(a.next_billing_date || 0) - new Date(b.next_billing_date || 0));
+    if (sortBy === 'date') l.sort((a, b) => new Date(subDate(a) || 0) - new Date(subDate(b) || 0));
     if (sortBy === 'price') l.sort((a, b) => monthlyEq(b) - monthlyEq(a));
     if (sortBy === 'name') l.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ru'));
     if (sortBy === 'manual') l.sort((a, b) => (orderIndex[a.id] ?? 1e9) - (orderIndex[b.id] ?? 1e9));
@@ -702,7 +703,7 @@ export default function App() {
   const catSum = categoryTotals.reduce((a, [, v]) => a + v, 0);
   const totalMonthly = subs.reduce((a, s) => a + monthlyEq(s), 0);
 
-  const upcoming = useMemo(() => subs.map((s) => ({ ...s, d: daysUntil(s.next_billing_date) })).filter((s) => s.d !== null && s.d >= 0 && s.d <= 14).sort((a, b) => a.d - b.d), [subs]);
+  const upcoming = useMemo(() => subs.map((s) => ({ ...s, d: daysUntil(subDate(s)) })).filter((s) => s.d !== null && s.d >= 0 && s.d <= 14).sort((a, b) => a.d - b.d), [subs]);
   const bellCount = upcoming.filter((s) => s.d <= 7).length;
 
   const calCells = useMemo(() => {
@@ -771,6 +772,7 @@ export default function App() {
       { icon: '🌈', title: 'Разнообразие', desc: '3 категории', unlocked: cats >= 3 },
       { icon: '💰', title: 'Шестизначный', desc: 'Год ≥ 100 000 ₽', unlocked: (stats.yearly || 0) >= 100000 },
       { icon: '📅', title: 'Годовой план', desc: 'Есть годовая подписка', unlocked: subs.some((s) => s.frequency === 'yearly') },
+      { icon: '🗓️', title: 'Календарь ведётся', desc: 'У всех подписок есть дата', unlocked: subs.length > 0 && subs.every((s) => subDate(s)) },
       { icon: '🧮', title: 'Стратег', desc: 'Симулятор: отключено ≥ 2 сервисов', unlocked: excluded.length >= 2 },
       { icon: '🔁', title: 'Всё под контролем', desc: 'Перенесено списание вручную', unlocked: !!localStorage.getItem('subzero_rolled') },
     ];
@@ -1025,7 +1027,8 @@ export default function App() {
                 : (
                   <div className="space-y-3">
                     {visibleSubs.map((sub) => {
-                      const d = daysUntil(sub.next_billing_date);
+                      const d = daysUntil(subDate(sub));
+                      const dt = subDate(sub);
                       return (
                         <div key={sub.id}
                           draggable={sortBy === 'manual' && !selectMode}
@@ -1042,10 +1045,15 @@ export default function App() {
                             <ServiceLogo name={sub.name} category={sub.category} size={prefs.compact ? 28 : 36} />
                             <div className="min-w-0">
                               <div className="truncate font-semibold">{sub.name}</div>
-                              <div className="truncate text-sm text-slate-400">{money(sub.price)}{sub.next_billing_date && ` • ${formatDate(sub.next_billing_date)}`}{` • ${catInfo(sub.category).emoji} ${catInfo(sub.category).label}`}</div>
+                              <div className="truncate text-sm text-slate-400">
+                                {money(sub.price)}
+                                {dt ? ` • ${formatDate(dt)}` : ' • дата не задана'}
+                                {` • ${catInfo(sub.category).emoji} ${catInfo(sub.category).label}`}
+                              </div>
                             </div>
                           </div>
                           <div className="flex shrink-0 items-center gap-1">
+                            {!dt && <span className="hidden rounded-full border border-amber-600/50 bg-amber-900/30 px-2 py-0.5 text-xs text-amber-300 sm:inline">нет даты</span>}
                             {d !== null && d >= 0 && d <= 7 && <span className="hidden rounded-full border border-red-600/50 bg-red-900/30 px-2 py-0.5 text-xs text-red-300 sm:inline">{d === 0 ? 'сегодня' : `${d} дн.`}</span>}
                             {sortBy === 'manual' && !selectMode && (<><button type="button" onClick={(e) => { e.stopPropagation(); moveManual(sub.id, -1); }} className="rounded p-1 text-slate-400 hover:text-white">▲</button><button type="button" onClick={(e) => { e.stopPropagation(); moveManual(sub.id, 1); }} className="rounded p-1 text-slate-400 hover:text-white">▼</button></>)}
                             {!selectMode && <button type="button" onClick={(e) => { e.stopPropagation(); removeSubs([sub]); }} className="p-2 text-red-400 hover:text-red-300">🗑️</button>}
@@ -1104,7 +1112,7 @@ export default function App() {
               )}
             </div>
             <div className="rounded-xl border border-slate-700 bg-slate-800/60 p-4 text-sm text-slate-400 sm:p-5">
-              💡 Календарь прогнозирует списания по периодичности: ежемесячные — каждый месяц, еженедельные — каждые 7 дней, годовые — в месяц锚 привязки. Нажмите на день с платежами, чтобы открыть детали и перенести списание после оплаты.
+              💡 Календарь прогнозирует списания по периодичности: ежемесячные — каждый месяц, еженедельные — каждые 7 дней, годовые — в месяц привязки. Нажмите на день с платежами, чтобы открыть детали и перенести списание после оплаты.
             </div>
           </div>
         )}
@@ -1205,7 +1213,7 @@ export default function App() {
                   <ServiceLogo name={s.name} category={s.category} size={34} />
                   <div className="min-w-0">
                     <div className="truncate font-semibold">{s.name}</div>
-                    <div className="text-xs text-slate-400">{formatDate(s.next_billing_date)} · {money(s.price)}</div>
+                    <div className="text-xs text-slate-400">{formatDate(subDate(s))} · {money(s.price)}</div>
                   </div>
                 </button>
                 <div className="flex shrink-0 flex-col items-end gap-1">
@@ -1238,7 +1246,7 @@ export default function App() {
                         <div className="text-xs text-slate-400">{FREQ[s.frequency] || s.frequency} · {money(s.price)}</div>
                       </div>
                     </button>
-                    {iso(new Date(daySel.y, daySel.m, daySel.d)) === (s.next_billing_date || '').slice(0, 10) && (
+                    {iso(new Date(daySel.y, daySel.m, daySel.d)) === subDate(s) && (
                       <button type="button" onClick={() => { localStorage.setItem('subzero_rolled', '1'); rollover(s); setDrawer(null); }} className="shrink-0 rounded-lg border border-green-600/50 bg-green-900/20 px-2.5 py-1 text-xs font-semibold text-green-300 hover:bg-green-900/40">Оплачено ✓</button>
                     )}
                   </div>
@@ -1403,10 +1411,11 @@ export default function App() {
             <div className="rounded-xl border border-slate-700 bg-slate-800 p-4">
               <div className="text-xs text-slate-400">Следующее списание</div>
               <div className="mt-1 flex flex-wrap items-center gap-3">
-                <span className="text-lg font-semibold">{formatDate(detailSub.next_billing_date) || '—'}</span>
-                {(() => { const d = daysUntil(detailSub.next_billing_date); return d !== null && d >= 0 ? <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${d <= 3 ? 'border border-red-600/50 bg-red-900/30 text-red-300' : 'border border-slate-600 bg-slate-700/50 text-slate-300'}`}>{d === 0 ? 'сегодня' : `через ${d} дн.`}</span> : null; })()}
+                <span className="text-lg font-semibold">{formatDate(subDate(detailSub)) || '—'}</span>
+                {(() => { const d = daysUntil(subDate(detailSub)); return d !== null && d >= 0 ? <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${d <= 3 ? 'border border-red-600/50 bg-red-900/30 text-red-300' : 'border border-slate-600 bg-slate-700/50 text-slate-300'}`}>{d === 0 ? 'сегодня' : `через ${d} дн.`}</span> : null; })()}
                 <button type="button" onClick={() => { localStorage.setItem('subzero_rolled', '1'); rollover(detailSub); }} className="ml-auto rounded-lg border border-green-600/50 bg-green-900/20 px-3 py-1.5 text-xs font-semibold text-green-300 hover:bg-green-900/40">Оплачено ✓ перенести</button>
               </div>
+              {!subDate(detailSub) && <p className="mt-2 text-xs text-amber-300">Дата не задана — нажмите «Редактировать» и выберите дату списания.</p>}
             </div>
             {editing && editForm ? (
               <form onSubmit={saveEdit} className="space-y-3 rounded-xl border border-blue-600/40 bg-blue-900/10 p-4">
