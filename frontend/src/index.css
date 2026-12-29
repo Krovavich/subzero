@@ -7,4 +7,21 @@ body {
   color: #f1f5f9;
   font-family: system-ui, -apple-system, sans-serif;
   margin: 0;
+}html { color-scheme: dark; }
+::selection { background: #3b82f6; color: #fff; }
+
+* { scrollbar-width: thin; scrollbar-color: #334155 #0f172a; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: #0f172a; }
+*::-webkit-scrollbar-thumb { background: #334155; border-radius: 8px; border: 2px solid #0f172a; }
+*::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.7); }
+
+.aurora {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .5;
+  background:
+    radial-gradient(600px 300px at 15% 0%, rgba(59,130,246,.18), transparent 60%),
+    radial-gradient(700px 350px at 85% 10%, rgba(139,92,246,.16), transparent 60%),
+    radial-gradient(500px 300px at 50% 100%, rgba(236,72,153,.10), transparent 60%);
 }
