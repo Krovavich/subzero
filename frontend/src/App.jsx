@@ -101,6 +101,7 @@ export default function App() {
   const [comparison, setComparison] = useState(cached?.comparison || null);
   const [benchmark, setBenchmark] = useState(null);
   const [benchLoading, setBenchLoading] = useState(false);
+  const [benchDebug, setBenchDebug] = useState(null);
   const [achievements, setAchievements] = useState([]);
   const [profile, setProfile] = useState(null);
   const [loadingCore, setLoadingCore] = useState(!cached);
@@ -151,7 +152,18 @@ export default function App() {
     } catch { if (!readCache()) showToast('Не удалось загрузить данные','error'); }
     finally { setLoadingCore(false); }
   };
-  const loadBenchmark = async () => { setBenchLoading(true); try { const h = await getAuthHeaders(); const r = await fetch(`${API}/benchmark`,{headers:h}); if (r.ok) setBenchmark(await r.json()); } catch {} finally { setBenchLoading(false); } };
+    const loadBenchmark = async () => {
+    setBenchLoading(true);
+    try {
+      const h = await getAuthHeaders();
+      const r = await fetch(`${API}/benchmark`, { headers: h });
+      const text = await r.text();
+      let body = null; try { body = JSON.parse(text); } catch { body = text; }
+      setBenchDebug({ status: r.status, body });
+      if (r.ok && body && typeof body === 'object') setBenchmark(body);
+    } catch (e) { setBenchDebug({ status: 'network error', body: String(e) }); }
+    finally { setBenchLoading(false); }
+  };
   const loadSecondary = async () => {
     try { const h = await getAuthHeaders(); const [rA, rP] = await Promise.allSettled([ fetch(`${API}/achievements`,{headers:h}), fetch(`${API}/profile`,{headers:h}) ]);
       if (rA.status==='fulfilled' && rA.value.ok){ const a = await rA.value.json(); if (Array.isArray(a)) setAchievements(a); }
@@ -356,7 +368,17 @@ export default function App() {
               {bench.median!==null && <div className="mt-3 text-sm text-slate-400">Медиана: <span className="text-slate-200">{money(bench.median)}</span></div>}
               {bench.users!==null && <div className="mt-1 text-xs text-slate-500">Участников: {fmt.format(bench.users)}</div>}
             </>
-           ) : <div className="text-sm text-slate-400">Данные сообщества пока недоступны. <button type="button" onClick={loadBenchmark} className="ml-2 rounded-lg border border-slate-600 bg-slate-800 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-700">Повторить</button></div>}
+                      ) : (
+            <div className="text-sm text-slate-400">
+              Данные сообщества пока недоступны.
+              <button type="button" onClick={loadBenchmark} className="ml-2 rounded-lg border border-slate-600 bg-slate-800 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-700">Повторить</button>
+              {benchDebug && (
+                <pre className="mt-3 whitespace-pre-wrap overflow-x-auto rounded-lg border border-slate-700 bg-slate-900 p-3 text-xs text-slate-300">
+                  {`HTTP ${String(benchDebug.status)}\n` + (typeof benchDebug.body === 'string' ? benchDebug.body : JSON.stringify(benchDebug.body, null, 2))}
+                </pre>
+              )}
+            </div>
+           )}
         </div>
         {comparison && <div className="rounded-xl border border-slate-700 bg-slate-800 p-4"><div className="text-sm text-slate-400">Прошлый → текущий месяц</div><div className="mt-1 text-xl font-bold tabular-nums">{money(comparison.prev_month)} → {money(comparison.curr_month)}</div><div className={`mt-1 font-bold ${(comparison.change_percent??0)>=0?'text-red-400':'text-green-400'}`}>{(comparison.change_percent??0)>=0?'↑':'↓'} {Math.abs(comparison.change_percent??0)}%</div></div>}
       </Drawer>
