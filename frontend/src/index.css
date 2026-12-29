@@ -9,17 +9,17 @@ body { background: #0f172a; }
 * { scrollbar-width: thin; scrollbar-color: #334155 #0f172a; }
 *::-webkit-scrollbar { width: 10px; height: 10px; }
 *::-webkit-scrollbar-track { background: #0f172a; }
-*::-webkit-scrollbar-thumb { background: #334155; border-radius: 8px; border: 2px solid #0f172a; }
-*::-webkit-scrollbar-thumb:hover { background: #475569; }
+*::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #3b82f6, #8b5cf6); border-radius: 8px; border: 2px solid #0f172a; }
+*::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #60a5fa, #a78bfa); }
 
 input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.7); }
 
 .aurora {
-  position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .5;
+  position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .55;
   background:
-    radial-gradient(600px 300px at 15% 0%, rgba(59,130,246,.18), transparent 60%),
-    radial-gradient(700px 350px at 85% 10%, rgba(139,92,246,.16), transparent 60%),
-    radial-gradient(500px 300px at 50% 100%, rgba(236,72,153,.10), transparent 60%);
+    radial-gradient(620px 320px at 12% -2%, rgba(59,130,246,.20), transparent 60%),
+    radial-gradient(720px 360px at 88% 8%, rgba(139,92,246,.18), transparent 60%),
+    radial-gradient(520px 320px at 50% 102%, rgba(236,72,153,.12), transparent 60%);
 }
 
 @keyframes cardIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
@@ -33,15 +33,30 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.7); }
 
 @keyframes bannerGlow {
   0%, 100% { box-shadow: 0 8px 30px rgba(217,70,239,.25); }
-  50% { box-shadow: 0 8px 42px rgba(236,72,153,.45); }
+  50% { box-shadow: 0 8px 44px rgba(236,72,153,.45); }
 }
 .ai-banner { animation: bannerGlow 3.2s ease-in-out infinite; }
+
+@keyframes barGrow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.bar-seg { transform-origin: bottom; transform-box: fill-box; animation: barGrow .6s cubic-bezier(.22,.9,.3,1) both; }
+
+@keyframes badgePulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+.bell-badge { animation: badgePulse 1.6s ease-in-out infinite; }
+
+.cal-today { box-shadow: 0 0 0 2px #e879f9 inset, 0 0 14px rgba(232,121,249,.35); }
+.cal-cell:disabled { cursor: default; }
 
 .donut-seg { transition: stroke-dasharray .7s cubic-bezier(.22,.9,.3,1), stroke-dashoffset .7s cubic-bezier(.22,.9,.3,1); }
 .grip { cursor: grab; }
 .grip:active { cursor: grabbing; }
 
+.sz-range { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 999px; background: linear-gradient(90deg, #3b82f6, #8b5cf6, #ec4899); outline: none; }
+.sz-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 3px solid #8b5cf6; box-shadow: 0 0 10px rgba(139,92,246,.6); cursor: pointer; transition: transform .15s; }
+.sz-range::-webkit-slider-thumb:hover { transform: scale(1.15); }
+.sz-range::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 3px solid #8b5cf6; box-shadow: 0 0 10px rgba(139,92,246,.6); cursor: pointer; }
+.sz-range::-moz-range-track { height: 6px; border-radius: 999px; background: linear-gradient(90deg, #3b82f6, #8b5cf6, #ec4899); }
+
 @media (prefers-reduced-motion: reduce) {
-  .card-in, .drawer-in, .toast-in, .ai-banner { animation: none; }
+  .card-in, .drawer-in, .toast-in, .ai-banner, .bar-seg, .bell-badge { animation: none; }
   .donut-seg { transition: none; }
 }
